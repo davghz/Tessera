@@ -12,6 +12,8 @@
 		<string>TSPreferencesController</string>
 		<key>isController</key>
 		<true/>
+		<key>id</key>
+		<string>Tessera</string>
 		<key>label</key>
 		<string>Tessera</string>
 	</dict>

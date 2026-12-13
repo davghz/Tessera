@@ -215,6 +215,10 @@ static UIImage *TSFinishPrepared(UIImage *source, TSPreparedStyle *style, CGSize
     TSIconLayout *layout = [style.effects layoutForPixelSize:pixels];
     UIImage *shadow = TSReadArtwork(style.effects.shadowURL, scale);
     if (!layout.hasShadow || !shadow) return result;
+    // An oversized shadow is presented by its own backing layer (TSAppShadow). Drawing it into
+    // this icon-sized tile would clip it to a hard square around the masked artwork (Calendar,
+    // Clock and other prepared tiles showed a squared shadow).
+    if (layout.canvasSize.width > pixels.width || layout.canvasSize.height > pixels.height) return result;
     CGRect rect = CGRectOffset(layout.shadowRect, -layout.iconRect.origin.x, -layout.iconRect.origin.y);
     rect = CGRectApplyAffineTransform(rect, CGAffineTransformMakeScale(1.0 / scale, 1.0 / scale));
     return [TSRenderer(size, scale) imageWithActions:^(__unused UIGraphicsImageRendererContext *ctx) {
@@ -379,7 +383,8 @@ UIImage *TSAppShadow(NSString *identity, NSString *name, CGSize size, CGFloat sc
     TSIconRequest *request = TSRequest(store, identity, name, size, scale, TSArtworkHome, YES);
     TSIconEffects *effects = [store effectsForRequest:request];
     if (!effects.shadowURL || (!store.iconStyle.stylesUnthemedIcons && ![store iconMatchForRequest:request])) return nil;
-    NSArray *key = @[@"shadow", store, effects.shadowURL, @(size.width), @(size.height), @(scale)];
+    NSArray *key = @[@"shadow", store, effects.shadowURL, effects.maskURL ?: NSNull.null,
+                     @(size.width), @(size.height), @(scale)];
     id cached = [TSArtCache() objectForKey:key];
     if (cached) return cached == NSNull.null ? nil : cached;
     TSIconLayout *layout = [effects layoutForPixelSize:CGSizeMake(round(size.width * scale), round(size.height * scale))];
@@ -396,10 +401,17 @@ UIImage *TSAppShadow(NSString *identity, NSString *name, CGSize size, CGFloat sc
         // The shadow layer sits above the icon's own pixels, so remove the part the icon covers.
         // Clear the icon's rounded shape, not its bounding square: a square cut-out left the
         // four corners without any shadow behind the rounded artwork.
+        // Use the theme's own mask when it ships one, so classic rounded-rect or other custom
+        // silhouettes line up exactly; fall back to the system-like 22.5% squircle otherwise.
         CGRect iconRect = CGRectApplyAffineTransform(layout.iconRect, toPoints);
-        CGContextSetBlendMode(ctx.CGContext, kCGBlendModeClear);
-        [[UIBezierPath bezierPathWithRoundedRect:iconRect
-                                    cornerRadius:iconRect.size.width * 0.225] fill];
+        UIImage *maskArt = effects.maskURL ? TSReadArtwork(effects.maskURL, scale) : nil;
+        if (maskArt) {
+            [maskArt drawInRect:iconRect blendMode:kCGBlendModeDestinationOut alpha:1.0];
+        } else {
+            CGContextSetBlendMode(ctx.CGContext, kCGBlendModeClear);
+            [[UIBezierPath bezierPathWithRoundedRect:iconRect
+                                        cornerRadius:iconRect.size.width * 0.225] fill];
+        }
     }];
     [TSArtCache() setObject:border forKey:key cost:CGImageGetBytesPerRow(border.CGImage) * CGImageGetHeight(border.CGImage)];
     return border;

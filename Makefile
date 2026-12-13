@@ -21,6 +21,7 @@ endif
 HEADERS = $(wildcard core/*.h) $(wildcard tweak/*.h)
 VERSION := $(shell awk '/^Version:/{print $$2}' control)
 DEB = packages/com.davgz.tessera_$(VERSION)_iphoneos-arm64.deb
+LAUNCHER = $(BUILD_DIR)/Tessera
 DYLIB = $(BUILD_DIR)/Tessera.dylib
 PREFS = $(BUILD_DIR)/TesseraPrefs
 PRIVATE_FRAMEWORKS ?= $(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
@@ -39,16 +40,25 @@ $(PREFS): $(wildcard prefs/*.m) $(wildcard core/*.m) $(HEADERS) Makefile
 	$(CLANG) $(FLAGS) -bundle $(wildcard prefs/*.m) $(wildcard core/*.m) -framework Foundation -framework UIKit -framework CoreGraphics -framework ImageIO -F$(PRIVATE_FRAMEWORKS) -framework Preferences -o $@
 	$(SIGN) -S $@
 
+$(LAUNCHER): launcher/main.m launcher/entitlements.plist Makefile
+	@mkdir -p $(BUILD_DIR)
+	$(CLANG) $(FLAGS) $< -framework Foundation -framework UIKit -framework CoreServices -o $@
+	$(SIGN) -Slauncher/entitlements.plist $@
+
 # The stage directory is a fixed path under build/, recreated each time.
-package: $(DYLIB) $(PREFS) control Tessera.plist
+package: $(DYLIB) $(PREFS) $(LAUNCHER) control Tessera.plist
 	@mkdir -p packages $(STAGE)
 	@find $(STAGE) -mindepth 1 -delete
 	@mkdir -p $(STAGE)/DEBIAN $(STAGE)/var/jb/Library/MobileSubstrate/DynamicLibraries $(STAGE)/var/jb/Library/Themes
 	@sed 's/^Version:.*/Version: $(VERSION)/' control > $(STAGE)/DEBIAN/control
 	@install -m 755 $(DYLIB) $(STAGE)/var/jb/Library/MobileSubstrate/DynamicLibraries/
 	@install -m 644 Tessera.plist $(STAGE)/var/jb/Library/MobileSubstrate/DynamicLibraries/
-	@install -m 755 layout/DEBIAN/postinst layout/DEBIAN/postrm $(STAGE)/DEBIAN/
+	@install -m 755 layout/DEBIAN/postinst layout/DEBIAN/prerm layout/DEBIAN/postrm $(STAGE)/DEBIAN/
 	@cp -R layout/Library $(STAGE)/var/jb/
+	@mkdir -p $(STAGE)/var/jb/Applications/Tessera.app
+	@sed 's/PACKAGE_VERSION/$(VERSION)/g' launcher/Info.plist > $(STAGE)/var/jb/Applications/Tessera.app/Info.plist
+	@install -m 755 $(LAUNCHER) $(STAGE)/var/jb/Applications/Tessera.app/Tessera
+	@install -m 644 launcher/Icons/*.png $(STAGE)/var/jb/Applications/Tessera.app/
 	@install -m 755 $(PREFS) $(STAGE)/var/jb/Library/PreferenceBundles/TesseraPrefs.bundle/
 	dpkg-deb -Zxz --root-owner-group --build $(STAGE) $(DEB)
 	@echo $(DEB)

@@ -286,6 +286,13 @@ CGImageRef _Nullable TSCreateThemedIconForRequest(TSThemeStore *store,
         if (shadow != NULL) {
             TSDrawStretched(context, shadow, layout.shadowRect);
             CGImageRelease(shadow);
+            // An oversized shadow is presented by its own backing layer (TSAppShadow) and callers
+            // crop this canvas to iconRect. Shadow left inside iconRect would sit in the square
+            // corners outside a custom mask, stack under that layer and end in a hard square edge.
+            if (layout.canvasSize.width > iconRect.size.width ||
+                layout.canvasSize.height > iconRect.size.height) {
+                CGContextClearRect(context, iconRect);
+            }
         }
     }
 

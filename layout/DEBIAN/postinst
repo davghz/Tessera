@@ -2,3 +2,4 @@
 set -e
 # Share UI can read package themes. SpringBoard publishes the selected transport bitmaps here.
 install -d -o mobile -g mobile -m 0755 /var/jb/Library/Themes/.Tessera
+/var/jb/usr/bin/uicache -p /var/jb/Applications/Tessera.app

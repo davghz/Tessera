@@ -5,3 +5,5 @@ UIImage *TSDecorImage(NSURL *url);
 void TSPageDotsInstall(void);
 void TSPageDotsPrewarm(void);
 void TSPageDotsRefresh(void);
+void TSCellularInstall(void);
+void TSCellularRefresh(void);

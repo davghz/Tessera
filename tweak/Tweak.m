@@ -1,5 +1,6 @@
 #import "TSTweak.h"
 #import "TSFolders.h"
+#import "TSOrnaments.h"
 #import "TSShareArtwork.h"
 #import "TSAppInterface.h"
 #import "TSInterfacePublication.h"
@@ -149,6 +150,7 @@ static void TSReloadBatch(NSArray *icons, NSUInteger start, uint64_t generation)
 static void TSReloadSpringBoard(void) {
     TSSpringBoardIconsFlush();
     TSDecorRefresh();
+    TSCellularRefresh();
     TSFoldersRefresh();
     TSWallpaperRefresh();
     TSControlCenterFlush();
@@ -185,6 +187,7 @@ __attribute__((constructor)) static void TesseraInit(void) {
             TSSpringBoardIconsInstall();
             TSAlternatePickerInstall();
             TSDecorInstall();
+            TSCellularInstall();
             TSFoldersInstall();
             TSWallpaperInstall();
             TSControlCenterInstall();

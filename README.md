@@ -4,6 +4,10 @@ A classic `.theme` icon & UI theming engine for **iOS 15** (jailbroken, Dopamine
 Loads Anemone/WinterBoard-style `.theme` folders — icons, masks, overlays, shadows, UI images —
 from `/var/jb/Library/Themes` and `/var/mobile/Library/Tessera/Themes`.
 
+Tap **Tessera** on the Home Screen to open its pane in Settings. Themes can replace the launcher icon using the bundle identifier `com.davgz.tessera`.
+
+On the iOS 15 Home Screen, Tessera selects a cellular PNG for each strength from 0 to 4. For example, `UIImages/ColorOnGrayShadow_3_Bars@3x.png` supplies three bars.
+
 ## Build (on-device)
 Built on the phone with `clang-16` + theos (`iPhoneOS15.6.sdk`), like a standard rootless tweak:
 
@@ -16,5 +20,6 @@ Requires: Helix (`com.davghz.helix`), PreferenceLoader, iOS 15.x. See `control` 
 ## Layout
 - `core/` — theme store, format, icon matching/compositing, calendar/clock styling
 - `tweak/` — SpringBoard icon hooks
+- `launcher/` — Home Screen app and icon artwork
 - `prefs/` — the PreferenceLoader settings bundle
 - `layout/`, `Makefile`, `control`, `Tessera.plist` — packaging

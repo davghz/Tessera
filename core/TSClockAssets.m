@@ -1,3 +1,4 @@
+#import "TSArtwork.h"
 #import "TSClockAssets.h"
 #import "TSInternal.h"
 
@@ -24,7 +25,7 @@ TSResourceMatch *TSClockAsset(TSThemeStore *store, TSClockPart part, TSDeviceIdi
             bundleDirectoryName:@"SpringBoard.app" name:@"" idiom:idiom scale:scale
             allowsSharedUIKitNamespace:NO];
         NSArray *stems = TSClockStems(part);
-        for (TSTheme *theme in store.activeThemes) {
+        for (TSTheme *theme in [store themesForArtwork:TSClockArtworkKey]) {
             for (NSString *stem in stems) {
                 request.name = stem;
                 TSResourceMatch *match = TSResourceMatchInTheme(theme, request);

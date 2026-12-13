@@ -142,15 +142,16 @@ static UIImage *TSPreviewBackdrop(void) {
     self = [super initWithNibName:nil bundle:nil];
     if (!self) return nil;
     _enabled = selection.enabled;
-    _iconsEnabled = _enabled && [selection artworkEnabledForKey:TSAppIconsEnabledKey];
-    _wallpaperEnabled = _enabled && [selection artworkEnabledForKey:TSWallpaperEnabledKey];
-    _dockEnabled = _enabled && [selection artworkEnabledForKey:TSDockEnabledKey];
     _activeNames = selection.activeNames;
     _order = selection.order;
     NSArray *names = _enabled ? _activeNames : @[];
-    NSDictionary *overrides = _iconsEnabled ? TSPreviewIconOverrides() : @{};
+    NSDictionary *prefs = selection.preferences;
+    NSDictionary *overrides = _enabled ? TSPreviewIconOverrides() : @{};
+    _iconsEnabled = _enabled && TSAppArtworkRequested(prefs, names, overrides);
+    _wallpaperEnabled = _enabled && TSAnyThemeAllowsArtwork(prefs, names, TSWallpaperEnabledKey);
+    _dockEnabled = _enabled && TSAnyThemeAllowsArtwork(prefs, names, TSDockEnabledKey);
     _store = [[TSThemeStore alloc] initWithRoots:TSThemeStore.defaultRoots activeThemeNames:names
-                                   iconOverrides:overrides photoRoot:TSIconPhotoRoot()];
+                                   iconOverrides:overrides photoRoot:TSIconPhotoRoot() artworkPreferences:prefs];
     return self;
 }
 
@@ -217,7 +218,7 @@ static UIImage *TSPreviewBackdrop(void) {
     ]];
 
     if (_wallpaperEnabled) {
-        NSArray<TSTheme *> *themes = _store.activeThemes;
+        NSArray<TSTheme *> *themes = [_store themesForArtwork:TSWallpaperEnabledKey];
         [self addWallpaper:TSHomeWallpaperURL(themes, TSDeviceIdiomPhone, 3)
                      alpha:TSHomeWallpaperAlpha(themes) toBackdrop:backdrop];
         [self addWallpaper:TSPageWallpaperURL(themes, 0, TSDeviceIdiomPhone, 3) alpha:1 toBackdrop:backdrop];

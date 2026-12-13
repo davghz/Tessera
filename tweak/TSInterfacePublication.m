@@ -1,3 +1,4 @@
+#import "../core/TSArtwork.h"
 #import "TSInterfacePublication.h"
 #import "../core/Tessera.h"
 #import <ImageIO/ImageIO.h>
@@ -147,7 +148,7 @@ static BOOL TSStageRaster(NSURL *source, NSString *prefix, NSURL *destination, T
     return [data writeToURL:destination options:0 error:nil];
 }
 
-static BOOL TSStageTheme(TSTheme *theme, NSURL *destination, TSStageBudget *budget) {
+static BOOL TSStageTheme(TSTheme *theme, NSURL *destination, NSDictionary *disabled, TSStageBudget *budget) {
     NSURL *source = theme.URL;
     char root[PATH_MAX], parent[PATH_MAX];
     if (!realpath(source.fileSystemRepresentation, root) ||
@@ -176,6 +177,7 @@ static BOOL TSStageTheme(TSTheme *theme, NSURL *destination, TSStageBudget *budg
         // NSDirectoryEnumerator does not descend into directory symlinks or traverse cycles.
         NSString *ext = url.pathExtension.lowercaseString;
         if (![ext isEqual:@"png"] && ![ext isEqual:@"jpg"] && ![ext isEqual:@"jpeg"]) continue;
+        if (disabled.count && !TSAllowsArtwork(disabled, theme.name, TSArtworkKeyForPath(relative) ?: TSInterfaceKey)) continue;
         NSURL *out = [destination URLByAppendingPathComponent:relative];
         if (!TSStageRaster(url, prefix, out, budget)) return NO;
     }
@@ -191,7 +193,7 @@ static void TSPrune(NSString *directory, NSURL *current, NSURL *previous) {
     }
 }
 
-static void TSPublish(NSString *directory, NSArray<NSURL *> *roots, NSArray *names, BOOL enabled) {
+static void TSPublish(NSString *directory, NSArray<NSURL *> *roots, NSArray *names, BOOL enabled, NSDictionary *disabled) {
     static dispatch_queue_t queue;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ queue = dispatch_queue_create("com.davgz.tessera.interface-publication", DISPATCH_QUEUE_SERIAL); });
@@ -214,7 +216,7 @@ static void TSPublish(NSString *directory, NSArray<NSURL *> *roots, NSArray *nam
                 NSUInteger before = budget.files;
                 NSString *leaf = [theme.name stringByAppendingPathExtension:@"theme"];
                 NSURL *stagedTheme = [root URLByAppendingPathComponent:leaf isDirectory:YES];
-                complete = TSStageTheme(theme, stagedTheme, &budget);
+                complete = TSStageTheme(theme, stagedTheme, disabled, &budget);
                 if (complete && budget.files > before) [published addObject:theme.name];
             }
         }
@@ -248,6 +250,6 @@ static void TSPublish(NSString *directory, NSArray<NSURL *> *roots, NSArray *nam
     }});
 }
 
-void TSInterfacePublish(NSArray *names, BOOL enabled) {
-    TSPublish(TSDirectory, TSThemeStore.defaultRoots, names, enabled);
+void TSInterfacePublish(NSArray *names, BOOL enabled, NSDictionary *disabled) {
+    TSPublish(TSDirectory, TSThemeStore.defaultRoots, names, enabled, disabled);
 }

@@ -1,4 +1,5 @@
 // Resolve WinterBoard cellular bitmaps through the active Tessera theme stack.
+#import "../core/TSArtwork.h"
 #import "TSTweak.h"
 #import "TSOrnaments.h"
 #import "../core/TSInternal.h"
@@ -30,7 +31,7 @@ static NSURL *TSCellularAsset(UIView *view, NSInteger bars) {
         NSString *tail = [NSString stringWithFormat:@"%ld_Bars", (long)bars];
         NSArray *names = @[[locked ? @"LockScreen_" : @"Black_" stringByAppendingString:tail],
                            [@"ColorOnGrayShadow_" stringByAppendingString:tail]];
-        for (TSTheme *theme in store.activeThemes) {
+        for (TSTheme *theme in [store themesForArtwork:TSCellularBarsKey]) {
             for (NSString *dir in @[@"UIImages", @"Bundles/com.apple.UIKit", @"Folders/UIKit.framework"]) {
                 for (NSString *name in names) {
                     NSURL *url = TSAssetURLInDirectory(theme, dir, name, scale, TSDeviceIdiomPhone);

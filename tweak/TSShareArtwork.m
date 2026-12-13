@@ -25,7 +25,7 @@ static BOOL TSShareNames(id names) {
     return YES;
 }
 
-static NSDictionary *TSShareRender(NSArray *names, BOOL enabled, BOOL iconsEnabled, CGFloat scale, uint64_t generation) {
+static NSDictionary *TSShareRender(NSArray *names, BOOL enabled, BOOL iconsEnabled, NSDictionary *disabled, CGFloat scale, uint64_t generation) {
     NSMutableDictionary *icons = [NSMutableDictionary dictionary];
     NSMutableArray *originals = [NSMutableArray array];
     if (enabled && iconsEnabled) {
@@ -43,10 +43,10 @@ static NSDictionary *TSShareRender(NSArray *names, BOOL enabled, BOOL iconsEnabl
         }
     }
     return @{@"Version":@1, @"Enabled":@(enabled), TSAppIconsEnabledKey:@(iconsEnabled), TSActiveThemesKey:names, @"Scale":@(scale),
-             @"Images":icons, @"Originals":originals};
+             TSThemeArtworkKey:disabled, @"Images":icons, @"Originals":originals};
 }
 
-void TSSharePublish(NSArray<NSString *> *names, BOOL enabled, BOOL iconsEnabled) {
+void TSSharePublish(NSArray<NSString *> *names, BOOL enabled, BOOL iconsEnabled, NSDictionary *disabled) {
     if (!TSShareNames(names)) return;
     uint64_t generation = TSGeneration();
     NSArray *selection = [names copy];
@@ -60,7 +60,7 @@ void TSSharePublish(NSArray<NSString *> *names, BOOL enabled, BOOL iconsEnabled)
         if (!TSValidShareScale(scale)) return;
         dispatch_async(encoder, ^{ @autoreleasepool {
             if (generation != TSGeneration()) return;
-            NSDictionary *state = TSShareRender(selection, enabled, iconsEnabled, scale, generation);
+            NSDictionary *state = TSShareRender(selection, enabled, iconsEnabled, disabled, scale, generation);
             if (!state) return;
             NSData *data = [NSPropertyListSerialization dataWithPropertyList:state
                 format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
@@ -123,7 +123,7 @@ static NSDictionary *TSDecodeShareState(NSData *data) {
         }
     }
     return @{TSActiveThemesKey:state[TSActiveThemesKey], @"Enabled":state[@"Enabled"],
-             TSAppIconsEnabledKey:@(iconsEnabled), @"Scale":state[@"Scale"], @"Images":[images copy], @"Originals":[originals copy]};
+             TSThemeArtworkKey:TSDisabledArtwork(state, state[TSActiveThemesKey]), TSAppIconsEnabledKey:@(iconsEnabled), @"Scale":state[@"Scale"], @"Images":[images copy], @"Originals":[originals copy]};
 }
 
 NSDictionary *TSShareSnapshot(void) {

@@ -64,24 +64,6 @@ static BOOL TSUIKitOwner(NSBundle *owner) {
            [owner.bundleURL isEqual:TSKitOwner().bundleURL];
 }
 
-// UIKit can request the same SpringBoard artwork directly, outside the icon and dock views.
-static BOOL TSNativeArtworkRequested(NSString *owner, NSString *name) {
-    if (gInterfaceOnly) return NO;
-    BOOL springBoard = [owner isEqual:@"com.apple.springboard"];
-    BOOL mobileIcons = [owner isEqual:@"com.apple.mobileicons.framework"];
-    if (!springBoard && !mobileIcons) return NO;
-    NSString *file = name.lastPathComponent;
-    if (springBoard && !TSDockEnabled() &&
-        ([file hasPrefix:@"SBDock"] || [file hasPrefix:@"ModernDockMask"] || [file hasPrefix:@"ModernDockOverlay"]))
-        return YES;
-    if (TSAppIconsEnabled()) return NO;
-    if (springBoard && ([file hasPrefix:@"ClockIcon"] || [file hasPrefix:@"ModernClockIcon"])) return YES;
-    return [file hasPrefix:@"AppIconMask"] || [file hasPrefix:@"AppIconOverlay"] ||
-           [file hasPrefix:@"AppIconUnderlay"] || [file hasPrefix:@"AppIconShadow"] ||
-           [file hasPrefix:@"NotificationAppIconMask"] || [file hasPrefix:@"SpotlightAppIconMask"] ||
-           [file hasPrefix:@"TableIconMask"];
-}
-
 static UIImage *TSResourceBitmap(NSString *name, NSBundle *bundle, UITraitCollection *traits, BOOL shared) {
     if (!TSPlainName(name)) return nil;
     CGFloat scale = traits.displayScale;
@@ -89,7 +71,6 @@ static UIImage *TSResourceBitmap(NSString *name, NSBundle *bundle, UITraitCollec
     UIUserInterfaceIdiom idiom = traits ? traits.userInterfaceIdiom : UIUserInterfaceIdiomUnspecified;
     if (idiom == UIUserInterfaceIdiomUnspecified) idiom = UIDevice.currentDevice.userInterfaceIdiom;
     NSString *owner = bundle.bundleIdentifier;
-    if (TSNativeArtworkRequested(owner, name)) return nil;
     NSString *directory = bundle.bundleURL.lastPathComponent;
     NSArray *key = @[@(TSGeneration()), owner ?: @"", directory ?: @"", name, @(scale), @(idiom), @(shared)];
     id cached = [gResources objectForKey:key];

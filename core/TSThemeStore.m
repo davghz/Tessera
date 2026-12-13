@@ -1,5 +1,6 @@
 #import "TSInternal.h"
 #import "TSIconSelection.h"
+#import "TSSelection.h"
 #import <notify.h>
 
 static const NSUInteger TSStoreCacheLimit = 8192;
@@ -17,6 +18,7 @@ static NSDictionary *TSReadIconPreferences(void);
     NSArray<NSURL *> *_roots;
     NSArray<NSString *> *_activeNames;
     NSDictionary *_iconOverrides;
+    NSDictionary *_artworkPreferences, *_disabledArtwork;
     NSURL *_photoRoot;
     NSArray<TSTheme *> *_installedThemes;
     NSArray<TSTheme *> *_activeThemes;
@@ -41,7 +43,7 @@ static NSDictionary *TSReadIconPreferences(void);
     dispatch_once(&onceToken, ^{
         NSDictionary *prefs = TSReadIconPreferences();
         store = [[TSSharedThemeStore alloc] initWithRoots:[self defaultRoots] activeThemeNames:prefs[TSActiveThemesKey]
-                                           iconOverrides:prefs[TSIconOverridesKey] photoRoot:TSIconPhotoRoot()];
+                                           iconOverrides:prefs[TSIconOverridesKey] photoRoot:TSIconPhotoRoot() artworkPreferences:prefs];
         static int notifyToken = 0;
         notify_register_dispatch(TSThemesChangedNotification.UTF8String,
                                  &notifyToken,
@@ -61,11 +63,17 @@ static NSDictionary *TSReadIconPreferences(void);
 
 - (instancetype)initWithRoots:(NSArray<NSURL *> *)roots activeThemeNames:(NSArray<NSString *> *)activeNames
                  iconOverrides:(nullable NSDictionary *)overrides photoRoot:(NSURL *)photoRoot {
+    return [self initWithRoots:roots activeThemeNames:activeNames iconOverrides:overrides photoRoot:photoRoot artworkPreferences:nil];
+}
+
+- (instancetype)initWithRoots:(NSArray<NSURL *> *)roots activeThemeNames:(NSArray<NSString *> *)activeNames
+                 iconOverrides:(NSDictionary *)overrides photoRoot:(NSURL *)photoRoot artworkPreferences:(NSDictionary *)preferences {
     self = [super init];
     if (self == nil) {
         return nil;
     }
     _roots = [roots copy];
+    _artworkPreferences = [preferences copy];
     _iconOverrides = TSCopyIconOverrides(overrides);
     _photoRoot = [photoRoot copy];
     _activeNames = [activeNames copy];
@@ -124,6 +132,7 @@ static NSDictionary *TSReadIconPreferences(void);
 
 - (void)ts_reloadWithPreferences:(NSDictionary *)preferences {
     [_lock lock];
+    _artworkPreferences = [preferences copy];
     _activeNames = preferences[TSActiveThemesKey];
     _iconOverrides = TSCopyIconOverrides(preferences[TSIconOverridesKey]);
     [self ts_scanLocked];
@@ -200,9 +209,10 @@ static NSDictionary *TSReadIconPreferences(void);
 
     _installedThemes = themes;
     _activeThemes = active;
-    _iconStyle = TSBuildIconStyle(active);
+    _disabledArtwork = TSDisabledArtwork(_artworkPreferences, [themes valueForKey:@"name"]);
     [_cache removeAllObjects];
     [_cacheOrder removeAllObjects];
+    _iconStyle = TSBuildIconStyle([self themesForArtwork:TSIconEffectsKey]);
 }
 
 // The generation is part of every key even though a reload also clears the table: this makes the
@@ -234,6 +244,17 @@ static NSDictionary *TSReadIconPreferences(void);
     }
 }
 
+- (NSArray<TSTheme *> *)themesForArtwork:(NSString *)key {
+    return [self ts_cachedObjectForKey:[@"artwork:" stringByAppendingString:key] resolver:^id {
+        if (!self->_disabledArtwork.count) return self->_activeThemes;
+        NSMutableArray *themes = [NSMutableArray array];
+        for (TSTheme *theme in self->_activeThemes) {
+            if (TSAllowsArtwork(self->_disabledArtwork, theme.name, key)) [themes addObject:theme];
+        }
+        return [themes copy];
+    }];
+}
+
 - (nullable NSURL *)ts_lookupKind:(NSString *)kind
                            bundle:(NSString *)bundle
                              name:(NSString *)name
@@ -243,7 +264,8 @@ static NSDictionary *TSReadIconPreferences(void);
                                                (unsigned long)self.generation, kind, bundle ?: @"",
                                                name ?: @"", scale];
     return [self ts_cachedObjectForKey:key resolver:^id {
-        for (TSTheme *theme in self->_activeThemes) {
+        NSString *group = [kind isEqual:@"icon"] ? TSAppIconsEnabledKey : TSResourceArtworkKey(bundle, name);
+        for (TSTheme *theme in [self themesForArtwork:group]) {
             NSURL *result = resolver(theme);
             if (result != nil) {
                 return result;
@@ -316,6 +338,7 @@ static NSString *TSIconRequestCacheKey(NSUInteger generation, NSString *kind, TS
         NSDictionary *choice = _iconOverrides[identifier];
         if (!choice) return nil;
         return [self ts_cachedObjectForKey:[@"override:" stringByAppendingString:identifier] resolver:^id {
+            if (choice[@"Theme"] && !TSAllowsArtwork(self->_disabledArtwork, choice[@"Theme"], TSAppIconsEnabledKey)) return nil;
             return TSResolveIconChoice(choice, self->_installedThemes, self->_photoRoot);
         }];
     } @finally {
@@ -334,13 +357,13 @@ static NSString *TSIconRequestCacheKey(NSUInteger generation, NSString *kind, TS
         TSIconMatch *custom = [self ts_customIconForIdentifier:request.bundleIdentifier];
         if (custom) return custom;
         // Exact identity matches across the whole stack win before any declared fuzzy alias.
-        for (TSTheme *theme in self->_activeThemes) {
+        for (TSTheme *theme in [self themesForArtwork:TSAppIconsEnabledKey]) {
             TSIconMatch *match = TSIconMatchInThemeWithFuzzy(theme, request, NO);
             if (match != nil) {
                 return match;
             }
         }
-        for (TSTheme *theme in self->_activeThemes) {
+        for (TSTheme *theme in [self themesForArtwork:TSAppIconsEnabledKey]) {
             TSIconMatch *match = TSIconMatchInThemeWithFuzzy(theme, request, YES);
             if (match != nil) {
                 return match;
@@ -358,7 +381,7 @@ static NSString *TSIconRequestCacheKey(NSUInteger generation, NSString *kind, TS
                                                request.name, (long)request.idiom, request.scale,
                                                request.allowsSharedUIKitNamespace ? 1 : 0];
     return [self ts_cachedObjectForKey:key resolver:^id {
-        for (TSTheme *theme in self->_activeThemes) {
+        for (TSTheme *theme in [self themesForArtwork:TSResourceArtworkKey(request.bundleIdentifier ?: request.bundleDirectoryName, request.name)]) {
             TSResourceMatch *match = TSResourceMatchInTheme(theme, request);
             if (match != nil) {
                 return match;
@@ -374,7 +397,7 @@ static NSString *TSIconRequestCacheKey(NSUInteger generation, NSString *kind, TS
                                                (long)request.idiom, (long)request.presentation,
                                                request.scale];
     return [self ts_cachedObjectForKey:key resolver:^id {
-        return TSResolveEffects(self->_activeThemes, request);
+        return TSResolveEffects([self themesForArtwork:TSIconEffectsKey], request);
     }];
 }
 
@@ -389,7 +412,7 @@ static NSString *TSIconRequestCacheKey(NSUInteger generation, NSString *kind, TS
                                                (unsigned long)self.generation, (long)idiom, scale,
                                                screenSuffix ?: @""];
     return [self ts_cachedObjectForKey:key resolver:^id {
-        return TSResolveDockOptions(self->_activeThemes, idiom, scale, screenSuffix);
+        return TSResolveDockOptions([self themesForArtwork:TSDockEnabledKey], idiom, scale, screenSuffix);
     }];
 }
 
@@ -397,7 +420,7 @@ static NSString *TSIconRequestCacheKey(NSUInteger generation, NSString *kind, TS
     NSString *key = [NSString stringWithFormat:@"%lu\037folders\037%ld\037%.4f\037%@",
                      (unsigned long)self.generation, (long)idiom, scale, name ?: @""];
     return [self ts_cachedObjectForKey:key resolver:^id {
-        return TSResolveFolderOptions(self->_activeThemes, name, idiom, scale);
+        return TSResolveFolderOptions([self themesForArtwork:TSFoldersKey], name, idiom, scale);
     }];
 }
 
@@ -405,14 +428,14 @@ static NSString *TSIconRequestCacheKey(NSUInteger generation, NSString *kind, TS
     NSString *key = [NSString stringWithFormat:@"%lu\037badge\037%ld\037%.4f",
                                                (unsigned long)self.generation, (long)idiom, scale];
     return [self ts_cachedObjectForKey:key resolver:^id {
-        return TSResolveBadgeOptions(self->_activeThemes, idiom, scale);
+        return TSResolveBadgeOptions([self themesForArtwork:TSBadgesKey], idiom, scale);
     }];
 }
 
 - (TSLabelOptions *)labelOptions {
     NSString *key = [NSString stringWithFormat:@"%lu\037labels", (unsigned long)self.generation];
     return [self ts_cachedObjectForKey:key resolver:^id {
-        return TSResolveLabelOptions(self->_activeThemes);
+        return TSResolveLabelOptions([self themesForArtwork:TSAppIconsEnabledKey]);
     }];
 }
 
@@ -420,7 +443,7 @@ static NSString *TSIconRequestCacheKey(NSUInteger generation, NSString *kind, TS
     NSString *key = [NSString stringWithFormat:@"%lu\037pagedots\037%ld\037%.4f",
                                                (unsigned long)self.generation, (long)idiom, scale];
     return [self ts_cachedObjectForKey:key resolver:^id {
-        return TSResolvePageDotOptions(self->_activeThemes, idiom, scale);
+        return TSResolvePageDotOptions([self themesForArtwork:TSPageIndicatorsKey], idiom, scale);
     }];
 }
 
@@ -429,12 +452,14 @@ static NSString *TSIconRequestCacheKey(NSUInteger generation, NSString *kind, TS
 static NSDictionary *TSReadIconPreferences(void) {
     CFStringRef domain = (__bridge CFStringRef)TSPreferencesDomain;
     CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
-    NSArray *keys = @[TSActiveThemesKey, TSIconOverridesKey];
+    NSArray *keys = [@[TSActiveThemesKey, TSIconOverridesKey, TSThemeArtworkKey] arrayByAddingObjectsFromArray:TSArtworkPreferenceKeys()];
     NSDictionary *prefs = CFBridgingRelease(CFPreferencesCopyMultiple((__bridge CFArrayRef)keys, domain,
                                              kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
     id names = prefs[TSActiveThemesKey], overrides = prefs[TSIconOverridesKey];
-    return @{TSActiveThemesKey:[names isKindOfClass:NSArray.class] ? names : @[],
-             TSIconOverridesKey:[overrides isKindOfClass:NSDictionary.class] ? overrides : @{}};
+    NSMutableDictionary *safe = [prefs mutableCopy] ?: [NSMutableDictionary dictionary];
+    safe[TSActiveThemesKey] = [names isKindOfClass:NSArray.class] ? names : @[];
+    safe[TSIconOverridesKey] = [overrides isKindOfClass:NSDictionary.class] ? overrides : @{};
+    return safe;
 }
 
 @implementation TSSharedThemeStore

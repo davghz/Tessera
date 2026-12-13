@@ -20,7 +20,7 @@ static _Atomic(bool) gEnabled;
 static _Atomic(bool) gAppIconsEnabled, gWallpaperEnabled, gDockEnabled;
 static _Atomic(uint64_t) gGeneration;
 static NSArray *gActiveNames;
-static NSDictionary *gIconOverrides;
+static NSDictionary *gIconOverrides, *gArtworkPreferences;
 static TSThemeStore *gStore;
 static NSDictionary *gShareSnapshot;
 
@@ -45,7 +45,7 @@ TSThemeStore *TSStore(void) {
     @synchronized (TSThemeStore.class) {
         if (!gStore) {
             gStore = [[TSThemeStore alloc] initWithRoots:TSThemeStore.defaultRoots activeThemeNames:gActiveNames ?: @[]
-                                          iconOverrides:gIconOverrides ?: @{} photoRoot:TSIconPhotoRoot()];
+                                          iconOverrides:gIconOverrides ?: @{} photoRoot:TSIconPhotoRoot() artworkPreferences:gArtworkPreferences];
 #if TS_TRACE_CLIENTS
             TSLog(@"store generation %llu selected %@ readable %@", (unsigned long long)TSGeneration(),
                   gActiveNames, [gStore.activeThemes valueForKey:@"name"]);
@@ -102,7 +102,7 @@ static const char *const TSSelectionPublished = "com.davgz.tessera/selection-pub
 static void TSLoadPreferences(BOOL springBoard, BOOL readPublished) {
     CFStringRef domain = (__bridge CFStringRef)TSPreferencesDomain;
     CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
-    NSArray *keys = [@[@"Enabled", TSActiveThemesKey, TSIconOverridesKey] arrayByAddingObjectsFromArray:TSArtworkPreferenceKeys()];
+    NSArray *keys = [@[@"Enabled", TSActiveThemesKey, TSIconOverridesKey, TSThemeArtworkKey] arrayByAddingObjectsFromArray:TSArtworkPreferenceKeys()];
     NSDictionary *prefs = CFBridgingRelease(CFPreferencesCopyMultiple((__bridge CFArrayRef)keys, domain,
                                             kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
     NSDictionary *selection = prefs;
@@ -114,19 +114,22 @@ static void TSLoadPreferences(BOOL springBoard, BOOL readPublished) {
     }
     @synchronized (TSThemeStore.class) {
         gShareSnapshot = snapshot;
+        gArtworkPreferences = selection;
         gActiveNames = [names isKindOfClass:NSArray.class] ? [names copy] : @[];
         gIconOverrides = [overrides isKindOfClass:NSDictionary.class] ? [overrides copy] : @{};
         gStore = nil;
-        atomic_store(&gAppIconsEnabled, TSPreferenceEnabled(selection, TSAppIconsEnabledKey));
-        atomic_store(&gWallpaperEnabled, TSPreferenceEnabled(prefs, TSWallpaperEnabledKey));
-        atomic_store(&gDockEnabled, TSPreferenceEnabled(prefs, TSDockEnabledKey));
+        atomic_store(&gAppIconsEnabled, snapshot ? TSPreferenceEnabled(snapshot, TSAppIconsEnabledKey) :
+                     TSAppArtworkRequested(selection, gActiveNames, gIconOverrides));
+        atomic_store(&gWallpaperEnabled, TSAnyThemeAllowsArtwork(selection, gActiveNames, TSWallpaperEnabledKey));
+        atomic_store(&gDockEnabled, TSAnyThemeAllowsArtwork(selection, gActiveNames, TSDockEnabledKey));
         atomic_store(&gEnabled, TSPreferenceEnabled(selection, @"Enabled"));
         atomic_fetch_add(&gGeneration, 1);
     }
     if (springBoard) {
         TSObserveIconProviders(TSThemeStore.defaultRoots, TSAppIconsEnabled() ? gIconOverrides : @{});
-        TSSharePublish(gActiveNames, TSEnabled(), TSAppIconsEnabled());
-        TSInterfacePublish(gActiveNames, TSEnabled());
+        NSDictionary *disabled = TSDisabledArtwork(selection, gActiveNames);
+        TSSharePublish(gActiveNames, TSEnabled(), TSAppIconsEnabled(), disabled);
+        TSInterfacePublish(gActiveNames, TSEnabled(), disabled);
     }
 }
 

@@ -1,4 +1,5 @@
 // Page positions come from the icon lists. The images themselves stay in the Home wallpaper.
+#import "../core/TSArtwork.h"
 #import "TSTweak.h"
 #import "TSPageWallpaper.h"
 #import "TSWallpaperLoader.h"
@@ -34,7 +35,7 @@ static NSURL *TSPageURL(NSUInteger index) {
         CGFloat scale = screen ? screen.scale : 3;
         TSDeviceIdiom idiom = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad
             ? TSDeviceIdiomPad : TSDeviceIdiomPhone;
-        url = TSPageWallpaperURL(TSStore().activeThemes, (NSInteger)index, idiom, scale) ?: NSNull.null;
+        url = TSPageWallpaperURL([TSStore() themesForArtwork:TSWallpaperEnabledKey], (NSInteger)index, idiom, scale) ?: NSNull.null;
         pageURLs[key] = url;
     }
     return url == NSNull.null ? nil : url;

@@ -3,10 +3,6 @@
 
 NSString *const TSThemeOrderKey = @"ThemeOrder";
 
-NSString *const TSAppIconsEnabledKey = @"AppIconsEnabled";
-NSString *const TSWallpaperEnabledKey = @"WallpaperEnabled";
-NSString *const TSDockEnabledKey = @"DockEnabled";
-
 NSArray<NSString *> *TSArtworkPreferenceKeys(void) {
     return @[TSAppIconsEnabledKey, TSWallpaperEnabledKey, TSDockEnabledKey];
 }
@@ -17,7 +13,7 @@ BOOL TSPreferenceEnabled(NSDictionary *preferences, NSString *key) {
 }
 
 static NSArray<NSString *> *TSSelectionKeys(void) {
-    return [@[@"Enabled", TSActiveThemesKey, TSThemeOrderKey] arrayByAddingObjectsFromArray:TSArtworkPreferenceKeys()];
+    return [@[@"Enabled", TSActiveThemesKey, TSThemeOrderKey, TSThemeArtworkKey] arrayByAddingObjectsFromArray:TSArtworkPreferenceKeys()];
 }
 
 static NSDictionary *TSReadSelection(NSString *domainName) {
@@ -53,7 +49,8 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
     NSArray<NSString *> *_savedOrder;
     NSSet<NSString *> *_savedActive;
     BOOL _savedEnabled;
-    NSMutableDictionary<NSString *, NSNumber *> *_artwork;
+    NSMutableDictionary<NSString *, NSArray *> *_disabled;
+    NSDictionary *_savedDisabled;
 }
 
 - (instancetype)initWithPreferences:(NSDictionary *)preferences installedNames:(NSArray<NSString *> *)installedNames {
@@ -67,8 +64,7 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
     _baselinePreferences = CFBridgingRelease(CFPropertyListCreateDeepCopy(kCFAllocatorDefault,
         (__bridge CFDictionaryRef)raw, kCFPropertyListImmutable));
     _enabled = TSPreferenceEnabled(_baselinePreferences, @"Enabled");
-    _artwork = [NSMutableDictionary dictionary];
-    for (NSString *key in TSArtworkPreferenceKeys()) _artwork[key] = @(TSPreferenceEnabled(_baselinePreferences, key));
+    _disabled = [TSDisabledArtwork(_baselinePreferences, installedNames) mutableCopy];
     NSArray *active = TSInstalledOrder(_baselinePreferences[TSActiveThemesKey], installedNames);
     _active = [NSMutableSet setWithArray:active];
 
@@ -99,7 +95,8 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
 }
 
 - (NSDictionary *)preferences {
-    NSMutableDictionary *values = [_artwork mutableCopy];
+    NSMutableDictionary *values = [_baselinePreferences mutableCopy];
+    values[TSThemeArtworkKey] = [_disabled copy];
     values[@"Enabled"] = @(_enabled);
     values[TSActiveThemesKey] = self.activeNames;
     values[TSThemeOrderKey] = self.order;
@@ -107,6 +104,7 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
 }
 
 - (void)rememberDraft {
+    _savedDisabled = [_disabled copy];
     _savedEnabled = _enabled;
     _savedActive = [_active copy];
     _savedOrder = self.order;
@@ -114,8 +112,10 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
 
 - (NSUInteger)pendingCount {
     NSUInteger count = _enabled != _savedEnabled;
-    for (NSString *key in _artwork) {
-        if ([self artworkEnabledForKey:key] != TSPreferenceEnabled(_baselinePreferences, key)) ++count;
+    for (NSString *name in _order) {
+        for (NSString *key in TSArtworkKeys()) {
+            if ([_savedDisabled[name] containsObject:key] != [_disabled[name] containsObject:key]) ++count;
+        }
     }
     if (![_order isEqual:_savedOrder]) ++count;
     for (NSString *name in _order) {
@@ -124,10 +124,15 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
     return count;
 }
 
-- (BOOL)artworkEnabledForKey:(NSString *)key { return [_artwork[key] boolValue]; }
+- (BOOL)artworkEnabledForKey:(NSString *)key theme:(NSString *)name {
+    return ![_disabled[name] containsObject:key];
+}
 
-- (void)setArtworkEnabled:(BOOL)enabled forKey:(NSString *)key {
-    if (_artwork[key]) _artwork[key] = @(enabled);
+- (void)setArtworkEnabled:(BOOL)enabled forKey:(NSString *)key theme:(NSString *)name {
+    if (![_order containsObject:name] || ![TSArtworkKeys() containsObject:key]) return;
+    NSMutableOrderedSet *keys = [NSMutableOrderedSet orderedSetWithArray:_disabled[name] ?: @[]];
+    if (enabled) [keys removeObject:key]; else [keys addObject:key];
+    if (keys.count) _disabled[name] = keys.array; else [_disabled removeObjectForKey:name];
 }
 
 - (void)setActive:(BOOL)active forName:(NSString *)name {

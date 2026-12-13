@@ -1,20 +1,15 @@
 // The visible order includes every installed component, even when its switch is off.
 // Only the model's Apply writes the renderer's preferences and posts a generation.
 #import "TSSelectionController.h"
-#import "TSFamilyBrowser.h"
+#import "TSThemeBrowser.h"
 #import "TSSelectionPreview.h"
-#import "../core/TSInterfaceApps.h"
 #import "../core/TSSelection.h"
 #import <notify.h>
 
-typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwork, TSSectionPriority, TSSectionCount };
-
-@interface TSSelectionController () <UIGestureRecognizerDelegate>
-@end
+typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionPriority, TSSectionCount };
 
 @implementation TSSelectionController {
-    TSFamilyBrowser *_browser;
-    UISegmentedControl *_mode;
+    TSThemeBrowser *_browser;
     TSSelection *_selection;
     NSArray<NSString *> *_installedIDs;
     NSDictionary<NSString *, TSTheme *> *_themes;
@@ -38,17 +33,7 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwo
     [self.view addSubview:_tableView];
 
     __weak typeof(self) weakSelf = self;
-    _browser = [[TSFamilyBrowser alloc] initWithController:self table:_tableView selectionChanged:^{ [weakSelf updateStatus:nil]; }];
-    _mode = [[UISegmentedControl alloc] initWithItems:@[@"Priority", @"Families"]];
-    _mode.accessibilityIdentifier = @"Tessera.ViewMode";
-    _mode.selectedSegmentIndex = 0;
-    _mode.translatesAutoresizingMaskIntoConstraints = NO;
-    [_mode addTarget:self action:@selector(changeMode) forControlEvents:UIControlEventValueChanged];
-    [self.view addSubview:_mode];
-    UILongPressGestureRecognizer *details = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressComponent:)];
-    details.delegate = self;
-    [_tableView addGestureRecognizer:details];
-
+    _browser = [[TSThemeBrowser alloc] initWithController:self table:_tableView selectionChanged:^{ [weakSelf updateStatus:nil]; }];
     _status = [UILabel new];
     _status.accessibilityIdentifier = @"Tessera.Status";
     _status.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
@@ -92,10 +77,7 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwo
     [self.view addSubview:bar];
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [_mode.topAnchor constraintEqualToAnchor:safe.topAnchor constant:6],
-        [_mode.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
-        [_mode.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
-        [_tableView.topAnchor constraintEqualToAnchor:_mode.bottomAnchor constant:6],
+        [_tableView.topAnchor constraintEqualToAnchor:safe.topAnchor],
         [_tableView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [_tableView.bottomAnchor constraintEqualToAnchor:bar.topAnchor constant:-6],
@@ -138,30 +120,6 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwo
     _selection = nil;
     _installedIDs = nil;
     _browser.selection = nil;
-}
-
-- (void)changeMode {
-    _tableView.editing = _mode.selectedSegmentIndex == 0;
-    [_tableView reloadData];
-    [_tableView setContentOffset:CGPointMake(0, -_tableView.adjustedContentInset.top) animated:NO];
-}
-
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
-    NSIndexPath *path = [_tableView indexPathForRowAtPoint:[touch locationInView:_tableView]];
-    if (!path || path.section != TSSectionPriority) return NO;
-    UITableViewCell *cell = [_tableView cellForRowAtIndexPath:path];
-    // Leave the switch and reorder handle to UIKit.
-    return [cell.accessibilityIdentifier hasPrefix:@"Tessera.Component."] &&
-           [touch.view isDescendantOfView:cell.contentView];
-}
-
-- (void)longPressComponent:(UILongPressGestureRecognizer *)gesture {
-    if (gesture.state != UIGestureRecognizerStateBegan) return;
-    NSIndexPath *path = [_tableView indexPathForRowAtPoint:[gesture locationInView:_tableView]];
-    if (!path) return;
-    NSString *identifier = [_tableView cellForRowAtIndexPath:path].accessibilityIdentifier;
-    NSString *prefix = @"Tessera.Component.";
-    if ([identifier hasPrefix:prefix]) [_browser showDetailsForName:[identifier substringFromIndex:prefix.length]];
 }
 
 - (void)becameActive:(NSNotification *)notification { [self reconcileSelection]; }
@@ -254,48 +212,21 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwo
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == TSSectionEngine) return 1;
-    if (section == TSSectionArtwork) return TSArtworkPreferenceKeys().count;
-    return _mode.selectedSegmentIndex == 1 ? _browser.numberOfRows : MAX((NSInteger)_selection.order.count, 1);
+    return MAX((NSInteger)_selection.order.count, 1);
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     if (section == TSSectionEngine) return nil;
-    if (section == TSSectionArtwork) return @"Theme Artwork";
-    return _mode.selectedSegmentIndex == 1 ? @"Theme families" : @"Theme priority";
+    return @"Themes";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == TSSectionArtwork) return nil;
-    if (section == TSSectionEngine) {
-        NSArray *apps = [TSInterfaceApps().allValues sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
-        return [@"Themes can replace interface artwork in " stringByAppendingFormat:@"%@.\n\nEdits stay pending until you apply. Leaving this pane discards them.",
-                [apps componentsJoinedByString:@", "]];
-    }
-    if (_mode.selectedSegmentIndex == 1) return @"Tap a family to see its components. Tap or hold a component for details.";
-    return @"Drag components into priority order. The highest enabled component wins. Turning one off keeps its place.";
+    if (section == TSSectionEngine) return nil;
+    return @"Tap a theme to choose its artwork. Drag to set priority. The first enabled theme that supplies an item wins. Tap Apply to save.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == TSSectionArtwork) {
-        NSString *key = TSArtworkPreferenceKeys()[indexPath.row];
-        NSDictionary *labels = @{TSAppIconsEnabledKey: @"App Icons", TSWallpaperEnabledKey: @"Wallpaper", TSDockEnabledKey: @"Dock"};
-        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"Artwork"];
-        if (!cell) {
-            cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"Artwork"];
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            UISwitch *toggle = [UISwitch new];
-            [toggle addTarget:self action:@selector(artworkToggled:) forControlEvents:UIControlEventValueChanged];
-            cell.accessoryView = cell.editingAccessoryView = toggle;
-        }
-        UISwitch *toggle = (UISwitch *)cell.accessoryView;
-        toggle.accessibilityIdentifier = key;
-        toggle.accessibilityLabel = labels[key];
-        toggle.on = [_selection artworkEnabledForKey:key];
-        cell.textLabel.text = labels[key];
-        return cell;
-    }
     BOOL engine = indexPath.section == TSSectionEngine;
-    if (!engine && _mode.selectedSegmentIndex == 1) return [_browser cellForRowAtIndexPath:indexPath];
     NSArray<NSString *> *order = _selection.order;
     if (!engine && (NSUInteger)indexPath.row >= order.count) {
         UITableViewCell *empty = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
@@ -310,7 +241,7 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwo
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse];
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuse];
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        cell.selectionStyle = engine ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
         UISwitch *toggle = [UISwitch new];
         [toggle addTarget:self action:engine ? @selector(engineToggled:) : @selector(themeToggled:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = cell.editingAccessoryView = toggle;
@@ -333,23 +264,21 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwo
         content.secondaryText = [details componentsJoinedByString:@" · "];
     }
     cell.contentConfiguration = content;
-    if (!engine) [_browser decoratePriorityCell:cell name:name];
+    if (!engine) {
+        cell.accessibilityHint = @"Opens artwork switches";
+        [_browser decorateCell:cell name:name];
+    }
     return cell;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if (indexPath.section != TSSectionPriority) return;
-    if (_mode.selectedSegmentIndex == 1) [_browser selectRow:indexPath.row];
+    if ((NSUInteger)indexPath.row < _selection.order.count) [_browser showTheme:_themes[_selection.order[indexPath.row]]];
 }
 
 - (void)engineToggled:(UISwitch *)toggle {
     _selection.enabled = toggle.on;
-    [self updateStatus:nil];
-}
-
-- (void)artworkToggled:(UISwitch *)toggle {
-    [_selection setArtworkEnabled:toggle.on forKey:toggle.accessibilityIdentifier];
     [self updateStatus:nil];
 }
 
@@ -359,7 +288,7 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwo
 }
 
 - (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
-    return _mode.selectedSegmentIndex == 0 && indexPath.section == TSSectionPriority && _selection.order.count > 1;
+    return indexPath.section == TSSectionPriority && _selection.order.count > 1;
 }
 
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -378,7 +307,7 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwo
 }
 
 - (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)source toIndexPath:(NSIndexPath *)destination {
-    if (_mode.selectedSegmentIndex != 0 || source.section != TSSectionPriority || destination.section != TSSectionPriority) return;
+    if (source.section != TSSectionPriority || destination.section != TSSectionPriority) return;
     [_selection moveFromIndex:source.row toIndex:destination.row];
     [self updateStatus:nil];
 }

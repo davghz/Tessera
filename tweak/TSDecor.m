@@ -94,19 +94,6 @@ UIImage *TSDecorImage(NSURL *url) {
     return url ? TSCached(url, ^id{ return TSReadArt(url); }) : nil;
 }
 
-static UIImage *TSClassicPlate(TSThemeStore *store, TSDockOptions *options, NSString *suffix, CGFloat scale) {
-    return TSCached(@[@"classic", suffix, @(scale)], ^id{
-        // A higher theme's root Dock.png must beat a lower theme's bundle variant.
-        NSURL *winner = options.backgroundURL;
-        for (TSTheme *theme in store.activeThemes) {
-            if ([winner.path hasPrefix:[theme.URL.path stringByAppendingString:@"/"]]) break;
-            NSURL *rootDock = [theme.URL URLByAppendingPathComponent:@"Dock.png"];
-            if ([NSFileManager.defaultManager fileExistsAtPath:rootDock.path]) return TSDecorImage(rootDock);
-        }
-        return TSDecorImage(winner);
-    });
-}
-
 @interface TSDockLayers : NSObject
 @property(nonatomic, weak) UIView *background;
 @property(nonatomic, strong) CALayer *nativeMask;
@@ -299,7 +286,7 @@ static void TSUpdateDock(UIView *dock) {
     NSString *suffix = size.width > size.height ? @"-Landscape" : [NSString stringWithFormat:@"-%.0fh", size.height];
     TSThemeStore *store = TSStore();
     TSDockOptions *options = [store dockOptionsForIdiom:TSDeviceIdiomPhone scale:screen.scale screenSuffix:suffix];
-    UIImage *plate = TSClassicPlate(store, options, suffix, screen.scale);
+    UIImage *plate = TSDecorImage(options.backgroundURL);
     BOOL classic = plate && options.dockMode && options.dockMode.integerValue == 0;
     UIImage *mask = classic ? nil : TSDecorImage(options.maskURL);
     UIImage *overlay = classic ? nil : TSDecorImage(options.overlayURL);
@@ -385,7 +372,7 @@ static void TSDockPrewarm(void) {
     TSDockOptions *options = [store dockOptionsForIdiom:TSDeviceIdiomPhone
                                                    scale:screen.scale
                                             screenSuffix:suffix];
-    TSClassicPlate(store, options, suffix, screen.scale);
+    TSDecorImage(options.backgroundURL);
     TSDecorImage(options.maskURL);
     TSDecorImage(options.overlayURL);
     TSDecorImage(options.reflectionHeightURL);

@@ -1,4 +1,5 @@
 // SpringBoard, iOS 15.6.1. Keep each theme still in Apple's wallpaper variant view.
+#import "../core/TSArtwork.h"
 #import "TSTweak.h"
 #import "TSWallpaperViews.h"
 #import "TSPageWallpaper.h"
@@ -37,7 +38,7 @@ static void TSLoadStills(void) {
         lockImage = nil;
         TSDeviceIdiom idiom = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad
             ? TSDeviceIdiomPad : TSDeviceIdiomPhone;
-        NSArray *themes = TSWallpaperEnabled() ? TSStore().activeThemes : @[];
+        NSArray *themes = TSWallpaperEnabled() ? [TSStore() themesForArtwork:TSWallpaperEnabledKey] : @[];
         homeURL = TSHomeWallpaperURL(themes, idiom, scale);
         lockURL = TSLockWallpaperURL(themes, idiom, scale);
         homeAlpha = TSHomeWallpaperAlpha(themes);

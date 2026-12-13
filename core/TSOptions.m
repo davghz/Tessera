@@ -611,17 +611,6 @@ static NSURL *_Nullable TSFirstBadgeAsset(NSArray<TSTheme *> *themes,
                             scale, idiom);
 }
 
-static NSURL *_Nullable TSFirstRootDock(NSArray<TSTheme *> *themes) {
-    NSString *name = TSFormatValue(TSFormatSummerBoardDockName);
-    for (TSTheme *theme in themes) {
-        NSURL *URL = [theme ts_URLForRelativePath:[name stringByAppendingPathExtension:@"png"]];
-        if (URL != nil) {
-            return URL;
-        }
-    }
-    return nil;
-}
-
 TSDockOptions *TSResolveDockOptions(NSArray<TSTheme *> *activeThemes,
                                     TSDeviceIdiom idiom,
                                     CGFloat scale,
@@ -654,9 +643,11 @@ TSDockOptions *TSResolveDockOptions(NSArray<TSTheme *> *activeThemes,
     // that name must still beat a lower theme's modern plate (WB-15).
     [backgroundNames addObject:TSFormatValue(TSFormatDockBackgroundOldBaseName)];
 
-    NSURL *background = TSFirstDockAsset(activeThemes, backgroundNames, scale, idiom);
-    if (background == nil) {
-        background = TSFirstRootDock(activeThemes);
+    NSURL *background = nil;
+    NSString *classicDock = [TSFormatValue(TSFormatSummerBoardDockName) stringByAppendingPathExtension:@"png"];
+    for (TSTheme *theme in activeThemes) {
+        background = TSFirstDockAsset(@[theme], backgroundNames, scale, idiom) ?: [theme ts_URLForRelativePath:classicDock];
+        if (background) break;
     }
     NSURL *mask = TSFirstDockAsset(activeThemes, maskNames, scale, idiom);
     NSURL *overlay = TSFirstDockAsset(activeThemes, overlayNames, scale, idiom);

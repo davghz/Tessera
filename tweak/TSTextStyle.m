@@ -1,3 +1,4 @@
+#import "../core/TSArtwork.h"
 #import "TSTextStyle.h"
 #import "TSCalendarStyle.h"
 #import "TSTweak.h"
@@ -130,7 +131,7 @@ NSDictionary *TSParseTextCSS(id source) {
 }
 
 NSDictionary *TSResolveTextStyle(TSThemeStore *store, NSString *modernKey, NSString *cssKey) {
-    for (TSTheme *theme in store.activeThemes) {
+    for (TSTheme *theme in [store themesForArtwork:[modernKey isEqual:@"BadgeSettings"] ? TSBadgesKey : TSAppIconsEnabledKey]) {
         id value = theme.info[modernKey];
         if ([modernKey isEqual:@"CalendarIconDaySettings"] || [modernKey isEqual:@"CalendarIconDateSettings"]) {
             NSMutableDictionary *normalized = [TSNormalizeCalendarStyle(value) mutableCopy];

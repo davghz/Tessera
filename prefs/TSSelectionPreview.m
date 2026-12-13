@@ -1,6 +1,9 @@
 // A read-only picture of what the staged stack would look like. It never calls Apply.
 #import "TSSelectionPreview.h"
 #import "../core/TSIconSelection.h"
+#import "../core/TSSelection.h"
+#import "../core/TSWallpaper.h"
+#import <ImageIO/ImageIO.h>
 
 static NSString *const TSPreviewHomeIdentifier = @"Tessera.PreviewHome";
 
@@ -23,6 +26,22 @@ static NSDictionary *TSPreviewIconOverrides(void) {
     CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
     id value = CFBridgingRelease(CFPreferencesCopyAppValue((__bridge CFStringRef)TSIconOverridesKey, domain));
     return [value isKindOfClass:NSDictionary.class] ? value : @{};
+}
+
+UIImage *TSPreviewThumbnail(NSURL *url, NSUInteger pixels) {
+    if (!url) return nil;
+    CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+    if (!src) return nil;
+    NSDictionary *options = @{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
+        (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES,
+        (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@(pixels),
+        (__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES};
+    CGImageRef bitmap = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)options);
+    CFRelease(src);
+    if (!bitmap) return nil;
+    UIImage *image = [UIImage imageWithCGImage:bitmap];
+    CGImageRelease(bitmap);
+    return image;
 }
 
 static UIImage *TSPreviewImageAtURL(NSURL *url) {
@@ -114,23 +133,22 @@ static UIImage *TSPreviewBackdrop(void) {
 @implementation TSSelectionPreviewController {
     NSArray<NSString *> *_activeNames;
     NSArray<NSString *> *_order;
-    BOOL _enabled;
+    BOOL _enabled, _iconsEnabled, _wallpaperEnabled, _dockEnabled;
     TSThemeStore *_store;
     UIView *_card;
 }
 
-- (instancetype)initWithActiveNames:(NSArray<NSString *> *)activeNames
-                              order:(NSArray<NSString *> *)order
-                            enabled:(BOOL)enabled {
+- (instancetype)initWithSelection:(TSSelection *)selection {
     self = [super initWithNibName:nil bundle:nil];
     if (!self) return nil;
-    _enabled = enabled;
-    _activeNames = [activeNames copy] ?: @[];
-    _order = [order copy] ?: @[];
-    // A disabled draft must show stock artwork, exactly as the live renderer would: the engine
-    // switch also suppresses every per-app override.
-    NSArray *names = enabled ? _activeNames : @[];
-    NSDictionary *overrides = enabled ? TSPreviewIconOverrides() : @{};
+    _enabled = selection.enabled;
+    _iconsEnabled = _enabled && [selection artworkEnabledForKey:TSAppIconsEnabledKey];
+    _wallpaperEnabled = _enabled && [selection artworkEnabledForKey:TSWallpaperEnabledKey];
+    _dockEnabled = _enabled && [selection artworkEnabledForKey:TSDockEnabledKey];
+    _activeNames = selection.activeNames;
+    _order = selection.order;
+    NSArray *names = _enabled ? _activeNames : @[];
+    NSDictionary *overrides = _iconsEnabled ? TSPreviewIconOverrides() : @{};
     _store = [[TSThemeStore alloc] initWithRoots:TSThemeStore.defaultRoots activeThemeNames:names
                                    iconOverrides:overrides photoRoot:TSIconPhotoRoot()];
     return self;
@@ -176,7 +194,7 @@ static UIImage *TSPreviewBackdrop(void) {
     title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     title.adjustsFontForContentSizeCategory = YES;
     UILabel *subtitle = [UILabel new];
-    subtitle.text = @"A representative Home page built from the staged stack. Wallpaper, layout and the running Home screen are unchanged.";
+    subtitle.text = @"Apps without preview artwork appear as placeholders.";
     subtitle.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     subtitle.adjustsFontForContentSizeCategory = YES;
     subtitle.textColor = UIColor.secondaryLabelColor;
@@ -197,6 +215,13 @@ static UIImage *TSPreviewBackdrop(void) {
         [backdrop.leadingAnchor constraintEqualToAnchor:_card.leadingAnchor],
         [backdrop.trailingAnchor constraintEqualToAnchor:_card.trailingAnchor],
     ]];
+
+    if (_wallpaperEnabled) {
+        NSArray<TSTheme *> *themes = _store.activeThemes;
+        [self addWallpaper:TSHomeWallpaperURL(themes, TSDeviceIdiomPhone, 3)
+                     alpha:TSHomeWallpaperAlpha(themes) toBackdrop:backdrop];
+        [self addWallpaper:TSPageWallpaperURL(themes, 0, TSDeviceIdiomPhone, 3) alpha:1 toBackdrop:backdrop];
+    }
 
     NSDictionary<NSString *, NSString *> *apps = TSPreviewApps();
     NSArray<NSString *> *top = @[@"com.apple.Preferences", @"com.apple.Music", @"com.apple.mobileslideshow"];
@@ -233,7 +258,7 @@ static UIImage *TSPreviewBackdrop(void) {
     dockBar.layer.cornerRadius = 22;
     dockBar.clipsToBounds = YES;
     dockBar.backgroundColor = [UIColor colorWithWhite:1 alpha:0.24];
-    UIImage *dockArt = TSPreviewImageAtURL([_store dockOptionsForIdiom:TSDeviceIdiomPhone scale:3].backgroundURL);
+    UIImage *dockArt = _dockEnabled ? TSPreviewImageAtURL([_store dockOptionsForIdiom:TSDeviceIdiomPhone scale:3].backgroundURL) : nil;
     if (dockArt) {
         UIImageView *dockBackground = [[UIImageView alloc] initWithImage:dockArt];
         dockBackground.translatesAutoresizingMaskIntoConstraints = NO;
@@ -298,6 +323,19 @@ static UIImage *TSPreviewBackdrop(void) {
     ]];
 }
 
+- (void)addWallpaper:(NSURL *)url alpha:(CGFloat)alpha toBackdrop:(UIView *)backdrop {
+    if (!url || alpha <= 0) return;
+    UIImage *image = TSPreviewThumbnail(url, 800);
+    if (!image) return;
+    UIImageView *wallpaper = [[UIImageView alloc] initWithFrame:backdrop.bounds];
+    wallpaper.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    wallpaper.contentMode = UIViewContentModeScaleAspectFill;
+    wallpaper.clipsToBounds = YES;
+    wallpaper.image = image;
+    wallpaper.alpha = alpha;
+    [backdrop addSubview:wallpaper];
+}
+
 - (TSPreviewAppView *)viewForBundle:(NSString *)bundle name:(NSString *)name side:(CGFloat)side {
     TSPreviewAppView *view = [[TSPreviewAppView alloc] initWithSide:side];
     view.caption.text = name;
@@ -308,6 +346,7 @@ static UIImage *TSPreviewBackdrop(void) {
 }
 
 - (UIImage *)iconForBundle:(NSString *)bundle name:(NSString *)name {
+    if (!_iconsEnabled) return nil;
     TSIconRequest *request = [[TSIconRequest alloc] initWithBundleIdentifier:bundle
                                                                 displayNames:@[name]
                                                          bundleDirectoryName:nil

@@ -68,7 +68,7 @@ static UIImage *TSCallNative(id icon, SEL selector, TSIconImageInfo info, TSLeaf
 
 static UIImage *TSGenerateOnce(id icon, SEL selector, TSIconImageInfo info, IMP original, BOOL raw) {
     TSLeafIMP call = (TSLeafIMP)original;
-    if (!TSEnabled() || !TSAppOrBookmark(icon))
+    if (!TSAppIconsEnabled() || !TSAppOrBookmark(icon))
         return TSCallNative(icon, selector, info, call);
     NSString *bundleID = TSBundleID(icon);
     NSString *name = TSString(icon, @"displayName");
@@ -114,7 +114,7 @@ static UIImage *TSGenerate(id icon, SEL selector, TSIconImageInfo info, IMP orig
 static BOOL gClockHooked;
 static Class TSImageViewClass(id icon, SEL selector, id location, IMP original) {
     Class native = ((Class (*)(id, SEL, id))original)(icon, selector, location);
-    if (!native || !TSEnabled() || !TSAppOrBookmark(icon)) return native;
+    if (!native || !TSAppIconsEnabled() || !TSAppOrBookmark(icon)) return native;
     NSString *bundleID = TSBundleID(icon);
     BOOL clock = [bundleID isEqualToString:@"com.apple.mobiletimer"];
     if (!clock && ![bundleID isEqualToString:@"com.apple.mobilecal"]) return native;
@@ -135,7 +135,7 @@ static UIImage *TSClockContents(id view, SEL cmd) {
     if (NSThread.isMainThread) [gLiveImageViews addObject:view];
     SEL info = NSSelectorFromString(@"iconImageInfo");
     BOOL masked = cmd == NSSelectorFromString(@"contentsImage");
-    if (TSEnabled() && TSMethodMatches(view, info, "{SBIconImageInfo={CGSize=dd}dd}16@0:8")) {
+    if (TSAppIconsEnabled() && TSMethodMatches(view, info, "{SBIconImageInfo={CGSize=dd}dd}16@0:8")) {
         TSIconImageInfo geometry = ((TSIconImageInfo (*)(id, SEL))objc_msgSend)(view, info);
         UIImage *art = TSClockFace(geometry, masked);
         if (art) return art;
@@ -202,7 +202,7 @@ static void TSUpdateShadow(UIView *view) {
         return;
     }
     objc_setAssociatedObject(view, &TSShadowRequestKey, key, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    UIImage *shadow = TSEnabled() && TSAppOrBookmark(icon) ? TSAppShadow(TSBundleID(icon),
+    UIImage *shadow = TSAppIconsEnabled() && TSAppOrBookmark(icon) ? TSAppShadow(TSBundleID(icon),
         TSString(icon, @"displayName"), bounds.size, scale) : nil;
     if (!shadow) {
         [layer removeFromSuperlayer];

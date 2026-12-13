@@ -3,8 +3,21 @@
 
 NSString *const TSThemeOrderKey = @"ThemeOrder";
 
+NSString *const TSAppIconsEnabledKey = @"AppIconsEnabled";
+NSString *const TSWallpaperEnabledKey = @"WallpaperEnabled";
+NSString *const TSDockEnabledKey = @"DockEnabled";
+
+NSArray<NSString *> *TSArtworkPreferenceKeys(void) {
+    return @[TSAppIconsEnabledKey, TSWallpaperEnabledKey, TSDockEnabledKey];
+}
+
+BOOL TSPreferenceEnabled(NSDictionary *preferences, NSString *key) {
+    id value = preferences[key];
+    return ![value isKindOfClass:NSNumber.class] || [value boolValue];
+}
+
 static NSArray<NSString *> *TSSelectionKeys(void) {
-    return @[@"Enabled", TSActiveThemesKey, TSThemeOrderKey];
+    return [@[@"Enabled", TSActiveThemesKey, TSThemeOrderKey] arrayByAddingObjectsFromArray:TSArtworkPreferenceKeys()];
 }
 
 static NSDictionary *TSReadSelection(NSString *domainName) {
@@ -40,6 +53,7 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
     NSArray<NSString *> *_savedOrder;
     NSSet<NSString *> *_savedActive;
     BOOL _savedEnabled;
+    NSMutableDictionary<NSString *, NSNumber *> *_artwork;
 }
 
 - (instancetype)initWithPreferences:(NSDictionary *)preferences installedNames:(NSArray<NSString *> *)installedNames {
@@ -52,8 +66,9 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
     // Keep a snapshot even if a programmatic caller later mutates its input arrays.
     _baselinePreferences = CFBridgingRelease(CFPropertyListCreateDeepCopy(kCFAllocatorDefault,
         (__bridge CFDictionaryRef)raw, kCFPropertyListImmutable));
-    id enabled = _baselinePreferences[@"Enabled"];
-    _enabled = ![enabled isKindOfClass:NSNumber.class] || [enabled boolValue];
+    _enabled = TSPreferenceEnabled(_baselinePreferences, @"Enabled");
+    _artwork = [NSMutableDictionary dictionary];
+    for (NSString *key in TSArtworkPreferenceKeys()) _artwork[key] = @(TSPreferenceEnabled(_baselinePreferences, key));
     NSArray *active = TSInstalledOrder(_baselinePreferences[TSActiveThemesKey], installedNames);
     _active = [NSMutableSet setWithArray:active];
 
@@ -84,7 +99,11 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
 }
 
 - (NSDictionary *)preferences {
-    return @{@"Enabled":@(_enabled), TSActiveThemesKey:self.activeNames, TSThemeOrderKey:self.order};
+    NSMutableDictionary *values = [_artwork mutableCopy];
+    values[@"Enabled"] = @(_enabled);
+    values[TSActiveThemesKey] = self.activeNames;
+    values[TSThemeOrderKey] = self.order;
+    return [values copy];
 }
 
 - (void)rememberDraft {
@@ -95,11 +114,20 @@ static NSArray<NSString *> *TSInstalledOrder(id proposed, NSArray<NSString *> *i
 
 - (NSUInteger)pendingCount {
     NSUInteger count = _enabled != _savedEnabled;
+    for (NSString *key in _artwork) {
+        if ([self artworkEnabledForKey:key] != TSPreferenceEnabled(_baselinePreferences, key)) ++count;
+    }
     if (![_order isEqual:_savedOrder]) ++count;
     for (NSString *name in _order) {
         if ([_active containsObject:name] != [_savedActive containsObject:name]) ++count;
     }
     return count;
+}
+
+- (BOOL)artworkEnabledForKey:(NSString *)key { return [_artwork[key] boolValue]; }
+
+- (void)setArtworkEnabled:(BOOL)enabled forKey:(NSString *)key {
+    if (_artwork[key]) _artwork[key] = @(enabled);
 }
 
 - (void)setActive:(BOOL)active forName:(NSString *)name {

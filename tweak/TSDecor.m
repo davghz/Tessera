@@ -68,6 +68,7 @@ static NSNumber *TSFirstNumber(NSNumber *user, NSNumber *theme, CGFloat fallback
 
 static NSDictionary *TSDecorStyle(BOOL badge, BOOL docked) {
     if (!TSEnabled() || !NSThread.isMainThread) return nil;
+    if (!badge && (!TSAppIconsEnabled() || (docked && !TSDockEnabled()))) return nil;
     NSString *key = badge ? @"badgeStyle" : docked ? @"dockedStyle" : @"undockedStyle";
     return TSCached(key, ^id{
         if (badge) return TSResolveTextStyle(TSStore(), @"BadgeSettings", @"BadgeStyle");
@@ -286,12 +287,12 @@ static void TSUpdateDockReflections(TSDockLayers *state, UIView *dock, UIView *b
 static void TSUpdateDock(UIView *dock) {
     UIView *background = TSRead(dock, @"backgroundView");
     TSDockLayers *state = objc_getAssociatedObject(dock, &dockKey);
-    if (state && (background != state.background || !TSEnabled())) {
+    if (state && (background != state.background || !TSDockEnabled())) {
         TSRestoreDock(state);
         objc_setAssociatedObject(dock, &dockKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         state = nil;
     }
-    if (!TSEnabled() || ![background isKindOfClass:UIView.class] || !background.superview) return;
+    if (!TSDockEnabled() || ![background isKindOfClass:UIView.class] || !background.superview) return;
 
     UIScreen *screen = dock.window.screen ?: UIScreen.mainScreen;
     CGSize size = screen.bounds.size;
@@ -375,7 +376,7 @@ static void TSUpdateDock(UIView *dock) {
 
 // Read the dock's artwork once on the apply path instead of inside the first layout pass.
 static void TSDockPrewarm(void) {
-    if (!NSThread.isMainThread || !TSEnabled()) return;
+    if (!NSThread.isMainThread || !TSDockEnabled()) return;
     UIScreen *screen = UIScreen.mainScreen;
     CGSize size = screen.bounds.size;
     NSString *suffix = size.width > size.height ? @"-Landscape" :
@@ -585,7 +586,7 @@ static void TSConfigureLabel(UIView *self, SEL cmd, id builder) {
 static CGFloat TSScaledAlpha(UIView *view, CGFloat alpha) {
     if (!NSThread.isMainThread) return alpha;
     [iconViews addObject:view];
-    NSNumber *value = TSEnabled() ? TSOption(@"IconAlpha") : nil;
+    NSNumber *value = TSAppIconsEnabled() ? TSOption(@"IconAlpha") : nil;
     return value ? alpha * MAX(0, MIN(1, value.doubleValue)) : alpha;
 }
 
@@ -600,7 +601,7 @@ static void TSLabelAlpha(UIView *self, SEL cmd, double alpha) {
         NSDictionary *style = TSDecorStyle(NO, docked);
         if ([style[@"Opacity"] isKindOfClass:NSNumber.class])
             value *= MAX(0, MIN(1, TSStyleMetric(style, @"Opacity")));
-        if (docked && TSOption(@"HideDockLabels").boolValue) value = 0;
+        if (docked && TSDockEnabled() && TSOption(@"HideDockLabels").boolValue) value = 0;
     }
     originalLabelAlpha(self, cmd, value);
 }

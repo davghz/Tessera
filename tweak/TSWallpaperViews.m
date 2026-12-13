@@ -37,7 +37,7 @@ static void TSLoadStills(void) {
         lockImage = nil;
         TSDeviceIdiom idiom = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad
             ? TSDeviceIdiomPad : TSDeviceIdiomPhone;
-        NSArray *themes = TSEnabled() ? TSStore().activeThemes : @[];
+        NSArray *themes = TSWallpaperEnabled() ? TSStore().activeThemes : @[];
         homeURL = TSHomeWallpaperURL(themes, idiom, scale);
         lockURL = TSLockWallpaperURL(themes, idiom, scale);
         homeAlpha = TSHomeWallpaperAlpha(themes);

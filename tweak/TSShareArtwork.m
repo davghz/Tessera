@@ -1,5 +1,6 @@
 #import "TSShareArtwork.h"
 #import "TSAppArtwork.h"
+#import "../core/TSSelection.h"
 #import "../core/TSIconSelection.h"
 #import <ImageIO/ImageIO.h>
 #import <notify.h>
@@ -24,10 +25,10 @@ static BOOL TSShareNames(id names) {
     return YES;
 }
 
-static NSDictionary *TSShareRender(NSArray *names, BOOL enabled, CGFloat scale, uint64_t generation) {
+static NSDictionary *TSShareRender(NSArray *names, BOOL enabled, BOOL iconsEnabled, CGFloat scale, uint64_t generation) {
     NSMutableDictionary *icons = [NSMutableDictionary dictionary];
     NSMutableArray *originals = [NSMutableArray array];
-    if (enabled) {
+    if (enabled && iconsEnabled) {
         CGSize size = CGSizeMake(TSActivitySide, TSActivitySide);
         for (NSString *identity in TSActivityIdentities()) {
             if (TSGeneration() != generation) return nil;
@@ -41,11 +42,11 @@ static NSDictionary *TSShareRender(NSArray *names, BOOL enabled, CGFloat scale, 
             if (png.length && png.length <= TSMaxIconPNG) icons[identity] = png;
         }
     }
-    return @{@"Version":@1, @"Enabled":@(enabled), TSActiveThemesKey:names, @"Scale":@(scale),
+    return @{@"Version":@1, @"Enabled":@(enabled), TSAppIconsEnabledKey:@(iconsEnabled), TSActiveThemesKey:names, @"Scale":@(scale),
              @"Images":icons, @"Originals":originals};
 }
 
-void TSSharePublish(NSArray<NSString *> *names, BOOL enabled) {
+void TSSharePublish(NSArray<NSString *> *names, BOOL enabled, BOOL iconsEnabled) {
     if (!TSShareNames(names)) return;
     uint64_t generation = TSGeneration();
     NSArray *selection = [names copy];
@@ -59,7 +60,7 @@ void TSSharePublish(NSArray<NSString *> *names, BOOL enabled) {
         if (!TSValidShareScale(scale)) return;
         dispatch_async(encoder, ^{ @autoreleasepool {
             if (generation != TSGeneration()) return;
-            NSDictionary *state = TSShareRender(selection, enabled, scale, generation);
+            NSDictionary *state = TSShareRender(selection, enabled, iconsEnabled, scale, generation);
             if (!state) return;
             NSData *data = [NSPropertyListSerialization dataWithPropertyList:state
                 format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
@@ -110,7 +111,8 @@ static NSDictionary *TSDecodeShareState(NSData *data) {
         ![state[@"Images"] isKindOfClass:NSDictionary.class]) return nil;
     NSMutableDictionary *images = [NSMutableDictionary dictionary];
     NSMutableArray *originals = [NSMutableArray array];
-    if ([state[@"Enabled"] boolValue]) {
+    BOOL iconsEnabled = TSPreferenceEnabled(state, TSAppIconsEnabledKey);
+    if ([state[@"Enabled"] boolValue] && iconsEnabled) {
         for (NSString *identity in TSActivityIdentities()) {
             if ([state[@"Originals"] isKindOfClass:NSArray.class] && [state[@"Originals"] containsObject:identity]) {
                 [originals addObject:identity];
@@ -121,7 +123,7 @@ static NSDictionary *TSDecodeShareState(NSData *data) {
         }
     }
     return @{TSActiveThemesKey:state[TSActiveThemesKey], @"Enabled":state[@"Enabled"],
-             @"Scale":state[@"Scale"], @"Images":[images copy], @"Originals":[originals copy]};
+             TSAppIconsEnabledKey:@(iconsEnabled), @"Scale":state[@"Scale"], @"Images":[images copy], @"Originals":[originals copy]};
 }
 
 NSDictionary *TSShareSnapshot(void) {
@@ -134,7 +136,7 @@ NSDictionary *TSShareSnapshot(void) {
 
 UIImage *TSShareImage(NSString *identity, UIImage *native, NSDictionary *snapshot) {
     if (identity && [snapshot[@"Originals"] containsObject:identity]) return native;
-    if (!identity || ![snapshot[@"Enabled"] boolValue] || !native.CGImage ||
+    if (!identity || ![snapshot[@"Enabled"] boolValue] || !TSPreferenceEnabled(snapshot, TSAppIconsEnabledKey) || !native.CGImage ||
         !CGSizeEqualToSize(native.size, CGSizeMake(TSActivitySide, TSActivitySide)) ||
         native.scale != [snapshot[@"Scale"] doubleValue]) return nil;
     UIImage *image = snapshot[@"Images"][identity];

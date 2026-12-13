@@ -89,7 +89,7 @@ static NSString *TSCalendarLineText(id generator, BOOL weekday) {
 }
 
 static void TSCalendarDraw(id generator, SEL command, BOOL weekday, IMP original) {
-    if (gCalendarDrawingDepth <= 0 || !TSEnabled()) {
+    if (gCalendarDrawingDepth <= 0 || !TSAppIconsEnabled()) {
         ((void (*)(id, SEL))original)(generator, command);
         return;
     }

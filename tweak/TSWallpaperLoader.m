@@ -75,13 +75,13 @@ static UIImage *TSWallpaperDecodeStill(NSURL *url, CGSize viewport, CGFloat scal
 }
 
 UIImage *TSWallpaperCachedImage(NSURL *url) {
-    if (!url || !TSEnabled()) return nil;
+    if (!url || !TSWallpaperEnabled()) return nil;
     TSWallpaperEnsureGeneration();
     return [images objectForKey:TSWallpaperKey(url, cacheGeneration)];
 }
 
 BOOL TSWallpaperLoadImage(NSURL *url, UIScreen *screen, dispatch_block_t completion) {
-    if (!url || !TSEnabled()) return NO;
+    if (!url || !TSWallpaperEnabled()) return NO;
     TSWallpaperEnsureGeneration();
     uint64_t generation = cacheGeneration;
     NSString *key = TSWallpaperKey(url, generation);

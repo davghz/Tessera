@@ -2,24 +2,8 @@
 // never determines rendering priority, including when a family's children straddle other packs.
 #import "TSFamilyBrowser.h"
 #import "../core/TSThemeFamily.h"
-#import <ImageIO/ImageIO.h>
+#import "TSSelectionPreview.h"
 #import <objc/runtime.h>
-
-static UIImage *TSFamilyThumbnail(NSURL *url, NSUInteger pixels) {
-    if (!url) return nil;
-    CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
-    if (!src) return nil;
-    NSDictionary *options = @{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
-        (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES,
-        (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@(pixels),
-        (__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES};
-    CGImageRef bitmap = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)options);
-    CFRelease(src);
-    if (!bitmap) return nil;
-    UIImage *image = [UIImage imageWithCGImage:bitmap];
-    CGImageRelease(bitmap);
-    return image;
-}
 
 static NSString *TSCount(NSUInteger count, NSString *singular, NSString *plural) {
     return [NSString stringWithFormat:@"%lu %@", (unsigned long)count, count == 1 ? singular : plural];
@@ -60,7 +44,7 @@ static NSString *TSCount(NSUInteger count, NSString *singular, NSString *plural)
     self.tableView.tableHeaderView = header;
     NSURL *url = self.component.thumbnailURL;
     if (url) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        UIImage *image = TSFamilyThumbnail(url, 384);
+        UIImage *image = TSPreviewThumbnail(url, 384);
         if (image) dispatch_async(dispatch_get_main_queue(), ^{ art.image = image; });
     });
     NSMutableArray *details = [NSMutableArray arrayWithArray:@[
@@ -178,7 +162,7 @@ static NSString *TSCount(NSUInteger count, NSString *singular, NSString *plural)
     NSCache *cache = _art;
     __weak UITableViewCell *weakCell = cell;
     [_thumbnailQueue addOperationWithBlock:^{
-        UIImage *thumb = TSFamilyThumbnail(url, 114);
+        UIImage *thumb = TSPreviewThumbnail(url, 114);
         if (!thumb) return;
         [cache setObject:thumb forKey:key cost:114 * 114 * 4];
         dispatch_async(dispatch_get_main_queue(), ^{

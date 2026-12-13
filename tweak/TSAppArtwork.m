@@ -230,7 +230,7 @@ static UIImage *TSFinishPrepared(UIImage *source, TSPreparedStyle *style, CGSize
 UIImage *TSAppArtwork(NSString *bundleID, NSString *displayName, CGSize size, CGFloat scale,
                       TSArtworkRole role, BOOL springBoardPresentation, BOOL raw, CGFloat cornerRadius,
                       UIImage *(^nativeMask)(UIImage *), UIImage *(^stock)(BOOL)) {
-    if (!TSEnabled() || !TSValidGeometry(size, scale) || (!bundleID.length && !displayName.length)) return nil;
+    if (!TSAppIconsEnabled() || !TSValidGeometry(size, scale) || (!bundleID.length && !displayName.length)) return nil;
     uint64_t generation = TSGeneration();
     TSThemeStore *store = TSStore();
     if ([store usesOriginalIconForIdentifier:bundleID]) return nil;
@@ -340,11 +340,11 @@ static NSURL *TSClockFaceURL(TSThemeStore *store, CGFloat scale) {
 }
 
 BOOL TSHasClockFace(CGFloat scale) {
-    return TSEnabled() && TSClockFaceURL(TSStore(), scale) != nil;
+    return TSAppIconsEnabled() && TSClockFaceURL(TSStore(), scale) != nil;
 }
 
 UIImage *TSClockFace(TSIconImageInfo info, BOOL masked) {
-    if (!TSEnabled() || !TSValidGeometry(info.size, info.scale)) return nil;
+    if (!TSAppIconsEnabled() || !TSValidGeometry(info.size, info.scale)) return nil;
     uint64_t generation = TSGeneration();
     TSThemeStore *store = TSStore();
     NSURL *url = TSClockFaceURL(store, info.scale);
@@ -377,7 +377,7 @@ UIImage *TSClockFace(TSIconImageInfo info, BOOL masked) {
 }
 
 UIImage *TSAppShadow(NSString *identity, NSString *name, CGSize size, CGFloat scale) {
-    if (!TSEnabled() || !TSValidGeometry(size, scale)) return nil;
+    if (!TSAppIconsEnabled() || !TSValidGeometry(size, scale)) return nil;
     TSThemeStore *store = TSStore();
     if ([store usesOriginalIconForIdentifier:identity]) return nil;
     TSIconRequest *request = TSRequest(store, identity, name, size, scale, TSArtworkHome, YES);

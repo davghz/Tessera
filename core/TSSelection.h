@@ -4,7 +4,13 @@
 NS_ASSUME_NONNULL_BEGIN
 
 extern NSString *const TSThemeOrderKey;
-/// Only the three selection keys. Their absence is preserved for optimistic conflict detection.
+extern NSString *const TSAppIconsEnabledKey;
+extern NSString *const TSWallpaperEnabledKey;
+extern NSString *const TSDockEnabledKey;
+NSArray<NSString *> *TSArtworkPreferenceKeys(void);
+/// Existing themes enable every artwork category by default.
+BOOL TSPreferenceEnabled(NSDictionary *_Nullable preferences, NSString *key);
+/// The absence of selection keys is preserved for optimistic conflict detection.
 NSDictionary *_Nullable TSReadSelectionPreferences(void);
 
 typedef NS_ENUM(NSInteger, TSSelectionApplyResult) {
@@ -22,9 +28,11 @@ typedef NS_ENUM(NSInteger, TSSelectionApplyResult) {
 @property(nonatomic, readonly) NSUInteger pendingCount;
 @property(nonatomic, readonly, copy) NSDictionary *baselinePreferences;
 @property(nonatomic, readonly, copy) NSDictionary *preferences;
+- (BOOL)artworkEnabledForKey:(NSString *)key;
+- (void)setArtworkEnabled:(BOOL)enabled forKey:(NSString *)key;
 - (void)setActive:(BOOL)active forName:(NSString *)name;
 - (void)moveFromIndex:(NSUInteger)from toIndex:(NSUInteger)to;
-/// Checks the current preferences against the baseline, then publishes the three keys together.
+/// Checks the current preferences against the baseline, then publishes all selection keys together.
 - (TSSelectionApplyResult)apply;
 @end
 

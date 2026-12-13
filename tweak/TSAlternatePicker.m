@@ -429,7 +429,7 @@ typedef NS_ENUM(NSInteger, TSPickerSection) {
 
 @implementation TSAlternateGestureHandler
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
-    if (!TSEnabled() || !TSPickerFlag(gesture.view, @"isEditing", NO)) return NO;
+    if (!TSAppIconsEnabled() || !TSPickerFlag(gesture.view, @"isEditing", NO)) return NO;
     for (UIView *view = touch.view; view && view != gesture.view; view = view.superview)
         if ([view isKindOfClass:UIControl.class]) return NO;
     return TSAlternateTarget(TSPickerObject(gesture.view, @"icon")) != nil;
@@ -441,7 +441,7 @@ typedef NS_ENUM(NSInteger, TSPickerSection) {
 }
 
 - (void)doubleTap:(UITapGestureRecognizer *)gesture {
-    if (gesture.state != UIGestureRecognizerStateEnded || !TSEnabled() || !TSPickerFlag(gesture.view, @"isEditing", NO)) return;
+    if (gesture.state != UIGestureRecognizerStateEnded || !TSAppIconsEnabled() || !TSPickerFlag(gesture.view, @"isEditing", NO)) return;
     id icon = TSPickerObject(gesture.view, @"icon");
     NSString *target = TSAlternateTarget(icon);
     UIViewController *presenter = gesture.view.window.rootViewController;

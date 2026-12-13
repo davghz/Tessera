@@ -64,6 +64,24 @@ static BOOL TSUIKitOwner(NSBundle *owner) {
            [owner.bundleURL isEqual:TSKitOwner().bundleURL];
 }
 
+// UIKit can request the same SpringBoard artwork directly, outside the icon and dock views.
+static BOOL TSNativeArtworkRequested(NSString *owner, NSString *name) {
+    if (gInterfaceOnly) return NO;
+    BOOL springBoard = [owner isEqual:@"com.apple.springboard"];
+    BOOL mobileIcons = [owner isEqual:@"com.apple.mobileicons.framework"];
+    if (!springBoard && !mobileIcons) return NO;
+    NSString *file = name.lastPathComponent;
+    if (springBoard && !TSDockEnabled() &&
+        ([file hasPrefix:@"SBDock"] || [file hasPrefix:@"ModernDockMask"] || [file hasPrefix:@"ModernDockOverlay"]))
+        return YES;
+    if (TSAppIconsEnabled()) return NO;
+    if (springBoard && ([file hasPrefix:@"ClockIcon"] || [file hasPrefix:@"ModernClockIcon"])) return YES;
+    return [file hasPrefix:@"AppIconMask"] || [file hasPrefix:@"AppIconOverlay"] ||
+           [file hasPrefix:@"AppIconUnderlay"] || [file hasPrefix:@"AppIconShadow"] ||
+           [file hasPrefix:@"NotificationAppIconMask"] || [file hasPrefix:@"SpotlightAppIconMask"] ||
+           [file hasPrefix:@"TableIconMask"];
+}
+
 static UIImage *TSResourceBitmap(NSString *name, NSBundle *bundle, UITraitCollection *traits, BOOL shared) {
     if (!TSPlainName(name)) return nil;
     CGFloat scale = traits.displayScale;
@@ -71,6 +89,7 @@ static UIImage *TSResourceBitmap(NSString *name, NSBundle *bundle, UITraitCollec
     UIUserInterfaceIdiom idiom = traits ? traits.userInterfaceIdiom : UIUserInterfaceIdiomUnspecified;
     if (idiom == UIUserInterfaceIdiomUnspecified) idiom = UIDevice.currentDevice.userInterfaceIdiom;
     NSString *owner = bundle.bundleIdentifier;
+    if (TSNativeArtworkRequested(owner, name)) return nil;
     NSString *directory = bundle.bundleURL.lastPathComponent;
     NSArray *key = @[@(TSGeneration()), owner ?: @"", directory ?: @"", name, @(scale), @(idiom), @(shared)];
     id cached = [gResources objectForKey:key];
@@ -276,7 +295,7 @@ static BOOL TSRole(CGSize size, TSArtworkRole *role) {
 
 static UIImage *TSApplication(id cls, SEL cmd, NSString *identity, int format, CGFloat scale) {
     UIImage *(*original)(id, SEL, id, int, CGFloat) = (void *)gAppOriginal;
-    if (gInsideClient || !TSEnabled()) return original(cls, cmd, identity, format, scale);
+    if (gInsideClient || !TSAppIconsEnabled()) return original(cls, cmd, identity, format, scale);
     gInsideClient = YES;
     @try {
         UIImage *native = original(cls, cmd, identity, format, scale);
@@ -307,7 +326,7 @@ static UIImage *TSSearchImage(id app, SEL cmd, id icon, TSIconImageInfo info) {
         NSString *identity = ((id (*)(id, SEL))objc_msgSend)(app, @selector(bundleIdentifier));
         if (![identity isKindOfClass:NSString.class] || !identity.length) return native;
         if (icon) @synchronized (gSearchIcons) { [gSearchIcons addObject:icon]; }
-        if (!TSEnabled()) return native;
+        if (!TSAppIconsEnabled()) return native;
         TSTrace(@"search model", identity, NSStringFromCGSize(info.size));
         return TSAppArtwork(identity, nil, info.size, info.scale, TSArtworkSpotlight, NO, raw,
             info.continuousCornerRadius, nil, ^UIImage *(BOOL unmasked) {
@@ -332,7 +351,7 @@ static UIImage *TSShareAppImage(id cls, SEL cmd, NSString *identity) {
     UIImage *(^nativeImage)(void) = ^{
         return ((UIImage *(*)(id, SEL, id))gShareOriginal)(cls, cmd, identity);
     };
-    if (gInsideClient || !TSEnabled()) return nativeImage();
+    if (gInsideClient || !TSAppIconsEnabled()) return nativeImage();
     return TSWithNativeClientImages(^UIImage *{
         UIImage *native = nativeImage();
         if (![identity isKindOfClass:NSString.class] || !identity.length || !native.CGImage ||
@@ -444,7 +463,7 @@ static id TSCreatePrepared(id icon, id<TSDescriptor> descriptor, NSArray *key, T
 }
 
 static id TSPrepare(id icon, SEL cmd, id<TSDescriptor> descriptor) {
-    if (gInsideClient || !TSEnabled()) return TSNativePrepared(icon, descriptor);
+    if (gInsideClient || !TSAppIconsEnabled()) return TSNativePrepared(icon, descriptor);
     gInsideClient = YES;
     @try {
         id native = TSNativePrepared(icon, descriptor);
@@ -462,7 +481,7 @@ static id TSPrepare(id icon, SEL cmd, id<TSDescriptor> descriptor) {
 
 static id TSDraw(id icon, SEL cmd, id<TSDescriptor> descriptor) {
     id native = ((id (*)(id, SEL, id))gDrawOriginal)(icon, cmd, descriptor);
-    if (gInsideClient || !TSEnabled()) return native;
+    if (gInsideClient || !TSAppIconsEnabled()) return native;
     TSArtworkRole role;
     NSArray *key = TSDescriptorKey(icon, descriptor, native, &role);
     // Read only the placeholder flag and validation token on this path. Accessing cgImage

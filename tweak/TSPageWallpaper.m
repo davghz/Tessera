@@ -88,7 +88,7 @@ static void TSBindPages(UIView *root) {
     }
     rootView = root;
     NSMutableArray *current = [NSMutableArray array];
-    id lists = TSEnabled() ? TSPageObject(root, @"iconListViews") : nil;
+    id lists = TSWallpaperEnabled() ? TSPageObject(root, @"iconListViews") : nil;
     if ([lists isKindOfClass:NSArray.class]) {
         for (UIView *list in lists) {
             if (![list isKindOfClass:UIView.class]) continue;

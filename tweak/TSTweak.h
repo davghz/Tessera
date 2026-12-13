@@ -11,6 +11,9 @@ extern void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP _Nulla
 typedef struct { CGSize size; double scale; double continuousCornerRadius; } TSIconImageInfo;
 
 BOOL TSEnabled(void);
+BOOL TSAppIconsEnabled(void);
+BOOL TSWallpaperEnabled(void);
+BOOL TSDockEnabled(void);
 uint64_t TSGeneration(void);
 TSThemeStore *TSStore(void);
 NSDictionary * _Nullable TSCurrentShareSnapshot(void);

@@ -34,7 +34,7 @@ static struct {
 // A per-app original or alternate icon outranks the stack's live parts. Without this guard the
 // layer hook would keep replacing hands under a user-chosen static tile.
 static BOOL TSClockPartsAllowed(void) {
-    if (!TSEnabled()) return NO;
+    if (!TSAppIconsEnabled()) return NO;
     TSThemeStore *store = TSStore();
     return ![store usesOriginalIconForIdentifier:@"com.apple.mobiletimer"] &&
            ![store usesCustomIconForIdentifier:@"com.apple.mobiletimer"];

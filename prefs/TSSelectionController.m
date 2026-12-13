@@ -7,7 +7,7 @@
 #import "../core/TSSelection.h"
 #import <notify.h>
 
-typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionPriority, TSSectionCount };
+typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionArtwork, TSSectionPriority, TSSectionCount };
 
 @interface TSSelectionController () <UIGestureRecognizerDelegate>
 @end
@@ -216,9 +216,7 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionPrior
 - (void)previewSelection {
     if (!_selection) return;
     TSSelectionPreviewController *preview =
-        [[TSSelectionPreviewController alloc] initWithActiveNames:_selection.activeNames
-                                                             order:_selection.order
-                                                           enabled:_selection.enabled];
+        [[TSSelectionPreviewController alloc] initWithSelection:_selection];
     __weak typeof(self) weakSelf = self;
     preview.applyHandler = ^{
         typeof(self) owner = weakSelf;
@@ -256,15 +254,18 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionPrior
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == TSSectionEngine) return 1;
+    if (section == TSSectionArtwork) return TSArtworkPreferenceKeys().count;
     return _mode.selectedSegmentIndex == 1 ? _browser.numberOfRows : MAX((NSInteger)_selection.order.count, 1);
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     if (section == TSSectionEngine) return nil;
+    if (section == TSSectionArtwork) return @"Theme Artwork";
     return _mode.selectedSegmentIndex == 1 ? @"Theme families" : @"Theme priority";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == TSSectionArtwork) return nil;
     if (section == TSSectionEngine) {
         NSArray *apps = [TSInterfaceApps().allValues sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
         return [@"Themes can replace interface artwork in " stringByAppendingFormat:@"%@.\n\nEdits stay pending until you apply. Leaving this pane discards them.",
@@ -275,6 +276,24 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionPrior
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section == TSSectionArtwork) {
+        NSString *key = TSArtworkPreferenceKeys()[indexPath.row];
+        NSDictionary *labels = @{TSAppIconsEnabledKey: @"App Icons", TSWallpaperEnabledKey: @"Wallpaper", TSDockEnabledKey: @"Dock"};
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"Artwork"];
+        if (!cell) {
+            cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"Artwork"];
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            UISwitch *toggle = [UISwitch new];
+            [toggle addTarget:self action:@selector(artworkToggled:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = cell.editingAccessoryView = toggle;
+        }
+        UISwitch *toggle = (UISwitch *)cell.accessoryView;
+        toggle.accessibilityIdentifier = key;
+        toggle.accessibilityLabel = labels[key];
+        toggle.on = [_selection artworkEnabledForKey:key];
+        cell.textLabel.text = labels[key];
+        return cell;
+    }
     BOOL engine = indexPath.section == TSSectionEngine;
     if (!engine && _mode.selectedSegmentIndex == 1) return [_browser cellForRowAtIndexPath:indexPath];
     NSArray<NSString *> *order = _selection.order;
@@ -326,6 +345,11 @@ typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionPrior
 
 - (void)engineToggled:(UISwitch *)toggle {
     _selection.enabled = toggle.on;
+    [self updateStatus:nil];
+}
+
+- (void)artworkToggled:(UISwitch *)toggle {
+    [_selection setArtworkEnabled:toggle.on forKey:toggle.accessibilityIdentifier];
     [self updateStatus:nil];
 }
 

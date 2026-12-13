@@ -1,0 +1,2 @@
+{ Filter = { Bundles = ( "com.apple.springboard", "com.apple.Preferences", "com.apple.Spotlight", "com.apple.ios.StoreKitUIService",
+    "com.apple.mobilephone", "com.apple.mobilenotes", "org.coolstar.SileoStore" ); }; }

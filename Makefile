@@ -1,0 +1,54 @@
+# Built ON the phone (clang-16 + theos iPhoneOS15.6.sdk), like ~/Projects/GlassFour.
+SHELL := $(if $(wildcard /var/jb/usr/bin/sh),/var/jb/usr/bin/sh,/bin/sh)
+THEOS ?= /var/mobile/theos
+SDKROOT ?= $(THEOS)/sdks/iPhoneOS15.6.sdk
+HELIX_FRAMEWORKS ?= /var/jb/Library/Frameworks
+CLANG ?= clang-16
+SIGN ?= ldid
+FLAGS = -target arm64-apple-ios15.0 -isysroot $(SDKROOT) -fobjc-arc -fblocks -O2 $(EXTRA_CFLAGS) -Wall -Wextra -Werror -Wno-unused-parameter -Icore -Itweak
+SOURCES = $(wildcard core/*.m) $(wildcard tweak/*.m)
+BUILD_DIR = build
+ifeq ($(TESSERA_ACCEPTANCE),1)
+BUILD_DIR = build/acceptance
+SOURCES += tools/TSBannerProbe.m tools/TSSearchProbe.m
+FLAGS += -DTS_TRACE_CLIENTS=1
+endif
+ifeq ($(INAPP_ACCEPTANCE),1)
+BUILD_DIR = build/inapp-acceptance
+SOURCES += tools/TSInterfaceProbe.m tools/TSPhoneKeypadProbe.m
+FLAGS += -DTS_TRACE_CLIENTS=1 -DTS_INTERFACE_PROBE=1
+endif
+HEADERS = $(wildcard core/*.h) $(wildcard tweak/*.h)
+VERSION := $(shell awk '/^Version:/{print $$2}' control)
+DEB = packages/com.davgz.tessera_$(VERSION)_iphoneos-arm64.deb
+DYLIB = $(BUILD_DIR)/Tessera.dylib
+PREFS = $(BUILD_DIR)/TesseraPrefs
+PRIVATE_FRAMEWORKS ?= $(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
+STAGE = build/stage
+
+.PHONY: all package
+all: package
+
+$(DYLIB): $(SOURCES) $(HEADERS) Makefile
+	@mkdir -p $(BUILD_DIR)
+	$(CLANG) $(FLAGS) -dynamiclib $(SOURCES) -framework Foundation -framework UIKit -framework PhotosUI -framework CoreGraphics -framework ImageIO -framework QuartzCore -framework CoreImage -F$(HELIX_FRAMEWORKS) -framework Helix -install_name @rpath/Tessera.dylib -o $@
+	$(SIGN) -S $@
+
+$(PREFS): $(wildcard prefs/*.m) $(wildcard core/*.m) $(HEADERS) Makefile
+	@mkdir -p $(BUILD_DIR)
+	$(CLANG) $(FLAGS) -bundle $(wildcard prefs/*.m) $(wildcard core/*.m) -framework Foundation -framework UIKit -framework CoreGraphics -framework ImageIO -F$(PRIVATE_FRAMEWORKS) -framework Preferences -o $@
+	$(SIGN) -S $@
+
+# The stage directory is a fixed path under build/, recreated each time.
+package: $(DYLIB) $(PREFS) control Tessera.plist
+	@mkdir -p packages $(STAGE)
+	@find $(STAGE) -mindepth 1 -delete
+	@mkdir -p $(STAGE)/DEBIAN $(STAGE)/var/jb/Library/MobileSubstrate/DynamicLibraries $(STAGE)/var/jb/Library/Themes
+	@sed 's/^Version:.*/Version: $(VERSION)/' control > $(STAGE)/DEBIAN/control
+	@install -m 755 $(DYLIB) $(STAGE)/var/jb/Library/MobileSubstrate/DynamicLibraries/
+	@install -m 644 Tessera.plist $(STAGE)/var/jb/Library/MobileSubstrate/DynamicLibraries/
+	@install -m 755 layout/DEBIAN/postinst layout/DEBIAN/postrm $(STAGE)/DEBIAN/
+	@cp -R layout/Library $(STAGE)/var/jb/
+	@install -m 755 $(PREFS) $(STAGE)/var/jb/Library/PreferenceBundles/TesseraPrefs.bundle/
+	dpkg-deb -Zxz --root-owner-group --build $(STAGE) $(DEB)
+	@echo $(DEB)

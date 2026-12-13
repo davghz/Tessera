@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+case "$1" in
+    remove|purge)
+        rm -f /var/jb/Library/Themes/.Tessera/Share.plist
+        base=/var/jb/Library/Themes/.Tessera
+        rm -f "$base/Interface.plist"
+        for dir in "$base"/Interface-????????-????-????-????-????????????; do
+            [ ! -d "$dir" ] || rm -rf "$dir"
+        done
+        rmdir /var/jb/Library/Themes/.Tessera 2>/dev/null || :
+        ;;
+esac

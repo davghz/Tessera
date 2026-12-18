@@ -1,6 +1,6 @@
 Package: com.davgz.tessera
 Name: Tessera
-Version: 0.3.11
+Version: 0.3.12
 Architecture: iphoneos-arm64
 Depends: firmware (>= 15.0), firmware (<< 16.0), com.davghz.helix (>= 1.0.0), preferenceloader, uikittools
 Description: Theme engine for iOS 15: loads classic .theme folders (icons, masks, UI images) from /var/jb/Library/Themes.

@@ -6,7 +6,11 @@ HELIX_FRAMEWORKS ?= /var/jb/Library/Frameworks
 CLANG ?= clang-16
 SIGN ?= ldid
 FLAGS = -target arm64-apple-ios15.0 -isysroot $(SDKROOT) -fobjc-arc -fblocks -O2 $(EXTRA_CFLAGS) -Wall -Wextra -Werror -Wno-unused-parameter -Icore -Itweak
-SOURCES = $(wildcard core/*.m) $(wildcard tweak/*.m)
+CORE_SOURCES = $(wildcard core/*.m)
+SETTINGS_SOURCES = $(filter-out prefs/TSPreferences.m,$(wildcard prefs/*.m)) $(CORE_SOURCES)
+SETTINGS_HEADERS = $(wildcard prefs/*.h core/*.h)
+SETTINGS_FRAMEWORKS = -framework Foundation -framework UIKit -framework CoreGraphics -framework ImageIO
+SOURCES = $(CORE_SOURCES) $(wildcard tweak/*.m)
 BUILD_DIR = build
 ifeq ($(TESSERA_ACCEPTANCE),1)
 BUILD_DIR = build/acceptance
@@ -35,14 +39,14 @@ $(DYLIB): $(SOURCES) $(HEADERS) Makefile
 	$(CLANG) $(FLAGS) -dynamiclib $(SOURCES) -framework Foundation -framework UIKit -framework PhotosUI -framework CoreGraphics -framework ImageIO -framework QuartzCore -framework CoreImage -F$(HELIX_FRAMEWORKS) -framework Helix -install_name @rpath/Tessera.dylib -o $@
 	$(SIGN) -S $@
 
-$(PREFS): $(wildcard prefs/*.m) $(wildcard core/*.m) $(HEADERS) Makefile
+$(PREFS): prefs/TSPreferences.m $(SETTINGS_SOURCES) $(SETTINGS_HEADERS) Makefile
 	@mkdir -p $(BUILD_DIR)
-	$(CLANG) $(FLAGS) -bundle $(wildcard prefs/*.m) $(wildcard core/*.m) -framework Foundation -framework UIKit -framework CoreGraphics -framework ImageIO -F$(PRIVATE_FRAMEWORKS) -framework Preferences -o $@
+	$(CLANG) $(FLAGS) -bundle prefs/TSPreferences.m $(SETTINGS_SOURCES) $(SETTINGS_FRAMEWORKS) -F$(PRIVATE_FRAMEWORKS) -framework Preferences -o $@
 	$(SIGN) -S $@
 
-$(LAUNCHER): launcher/main.m launcher/entitlements.plist Makefile
+$(LAUNCHER): launcher/main.m $(SETTINGS_SOURCES) $(SETTINGS_HEADERS) launcher/entitlements.plist Makefile
 	@mkdir -p $(BUILD_DIR)
-	$(CLANG) $(FLAGS) $< -framework Foundation -framework UIKit -framework CoreServices -o $@
+	$(CLANG) $(FLAGS) launcher/main.m $(SETTINGS_SOURCES) $(SETTINGS_FRAMEWORKS) -o $@
 	$(SIGN) -Slauncher/entitlements.plist $@
 
 # The stage directory is a fixed path under build/, recreated each time.

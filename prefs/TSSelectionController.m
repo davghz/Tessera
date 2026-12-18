@@ -5,6 +5,21 @@
 #import "TSSelectionPreview.h"
 #import "../core/TSSelection.h"
 #import <notify.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
+#import <string.h>
+
+// The refresh artwork is a raster in UIKitCore/Artwork.bundle on 19G82.
+static UIImage *TSApplyGlyph(UITraitCollection *traits) {
+    SEL selector = NSSelectorFromString(@"_kitImageNamed:withTrait:");
+    Method method = class_getClassMethod(UIImage.class, selector);
+    const char *types = method ? method_getTypeEncoding(method) : NULL;
+    if (types && !strcmp(types, "@32@0:8@16@24")) {
+        UIImage *glyph = ((id (*)(id, SEL, id, id))objc_msgSend)(UIImage.class, selector, @"UIButtonBarRefresh", traits);
+        if (glyph) return [glyph imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    }
+    return [UIImage systemImageNamed:@"arrow.clockwise"];
+}
 
 typedef NS_ENUM(NSInteger, TSSelectionSection) { TSSectionEngine, TSSectionPriority, TSSectionCount };
 
